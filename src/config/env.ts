@@ -11,9 +11,9 @@ interface MobileEnvConfig {
 
 const PRESETS: Record<AppEnvironment, Omit<MobileEnvConfig, 'appEnv'>> = {
   development: {
-    apiBaseUrl: 'http://localhost:4000/api/v1',
+    apiBaseUrl: 'http://localhost:4500/api/v1',
     apiTimeout: 15000,
-    uploadBaseUrl: 'http://localhost:4000/api/v1',
+    uploadBaseUrl: 'http://localhost:4500/api/v1',
   },
   staging: {
     apiBaseUrl: 'https://staging-api.buildledger.example.com/api/v1',
