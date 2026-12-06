@@ -2,11 +2,11 @@ import { Redirect } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 import { LoadingState } from '../components/ui';
-import { useAuthStore } from '../store/authStore';
+import { useAppSelector } from '../store/hooks';
 import { useTheme } from '../theme/ThemeProvider';
 
 export default function IndexScreen() {
-  const { isHydrated, isAuthenticated } = useAuthStore();
+  const { isHydrated, isAuthenticated } = useAppSelector((s) => s.auth);
   const { theme } = useTheme();
 
   if (!isHydrated) {

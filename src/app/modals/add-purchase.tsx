@@ -1,16 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import * as ImagePicker from 'expo-image-picker';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ModalHeader } from '../../components/ModalHeader';
+import {
+  DraftPhoto,
+  OptionalPhotosField,
+  uploadOrQueueOptionalPhotos,
+} from '../../components/OptionalPhotosField';
 import { AppButton, AppCard, BodyText, FormField, SubtitleText, TitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
 import { enqueueOfflineOperation, generateClientId } from '../../services/offlineSync';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
+import { refreshSyncCountsThunk } from '../../store/networkSlice';
+import { addPurchaseOptimistic } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, todayIsoDate } from '../../utils/format';
 
@@ -24,9 +30,9 @@ interface LineItemDraft {
 export default function AddPurchaseModal() {
   const { sectionId: initialSectionId } = useLocalSearchParams<{ sectionId?: string }>();
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const { isOnline, refreshCounts } = useNetworkStore();
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isOnline = useAppSelector((s) => s.network.isOnline);
 
   const [sectionId, setSectionId] = useState<string | null>(initialSectionId || null);
   const [purchaseDate, setPurchaseDate] = useState(todayIsoDate());
@@ -43,7 +49,7 @@ export default function AddPurchaseModal() {
   const [initialAmountPaid, setInitialAmountPaid] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'upi' | 'bank_transfer' | 'cheque'>('bank_transfer');
   const [notes, setNotes] = useState('');
-  const [receiptUri, setReceiptUri] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const sectionsQuery = useQuery({
@@ -78,33 +84,17 @@ export default function AddPurchaseModal() {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: val } : it)));
   };
 
-  const pickReceipt = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (!res.canceled && res.assets[0]) {
-      setReceiptUri(res.assets[0].uri);
-    }
-  };
-
   const submitMutation = useMutation({
     mutationFn: async () => {
-      let receiptAttachmentIds: string[] = [];
-      if (receiptUri && isOnline) {
-        const form = new FormData();
-        form.append('file', {
-          uri: receiptUri,
-          name: `receipt_${Date.now()}.jpg`,
-          type: 'image/jpeg',
-        } as unknown as Blob);
-        form.append('folder', 'receipts');
-        form.append('entityType', 'purchase');
-        form.append('photoStage', 'receipt');
-        const up = await apiClient.post(
-          API_ENDPOINTS.projects.attachmentsUpload(activeProjectId!),
-          form,
-          { headers: { 'Content-Type': 'multipart/form-data' } }
-        );
-        receiptAttachmentIds = [up.data.data.attachment._id];
-      }
+      const receiptAttachmentIds = await uploadOrQueueOptionalPhotos({
+        projectId: activeProjectId!,
+        sectionId,
+        entityType: 'purchase',
+        folder: 'receipts',
+        photoStage: 'receipt',
+        photos,
+        isOnline,
+      });
 
       const payload = {
         sectionId,
@@ -131,21 +121,27 @@ export default function AddPurchaseModal() {
 
       if (!isOnline) {
         await enqueueOfflineOperation(activeProjectId!, 'purchase', payload);
-        await refreshCounts();
+        dispatch(
+          addPurchaseOptimistic({
+            _id: payload.clientGeneratedId,
+            purchaseDate: payload.purchaseDate,
+            supplierName: payload.supplierName,
+            totalAmount: totals.total,
+            amountPaid: totals.paid,
+            pendingAmount: totals.pending,
+            paymentStatus: totals.paid >= totals.total ? 'paid' : totals.paid > 0 ? 'partially_paid' : 'unpaid',
+            items: payload.items,
+          })
+        );
+        await dispatch(refreshSyncCountsThunk());
         return;
       }
 
-      await apiClient.post(API_ENDPOINTS.projects.purchases(activeProjectId!), payload);
+      const res = await apiClient.post(API_ENDPOINTS.projects.purchases(activeProjectId!), payload);
+      dispatch(addPurchaseOptimistic(res.data.data));
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['finance-overview', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['purchases', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['transactions', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
-      if (sectionId) {
-        await queryClient.invalidateQueries({ queryKey: ['section-overview', activeProjectId, sectionId] });
-        await queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      }
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),
@@ -330,11 +326,11 @@ export default function AddPurchaseModal() {
           ))}
         </View>
 
-        <AppButton
-          title={receiptUri ? 'Receipt Selected ✓' : '+ Attach Receipt Image'}
-          variant="outline"
-          onPress={() => void pickReceipt()}
-          style={{ marginBottom: 12 }}
+        <OptionalPhotosField
+          label="Bill / Receipt / Delivery Photos (Optional)"
+          helperText="Attach supplier invoice or unloaded material photos"
+          photos={photos}
+          onChange={setPhotos}
         />
 
         <FormField label="Notes" multiline value={notes} onChangeText={setNotes} />

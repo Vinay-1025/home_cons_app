@@ -18,7 +18,7 @@ import {
 } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppSelector } from '../../store/hooks';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
@@ -26,7 +26,8 @@ type InsightMode = 'grid' | 'timeline' | 'calendar' | 'analytics';
 
 export default function ProjectInsightsScreen() {
   const { theme } = useTheme();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const revision = useAppSelector((s) => s.projectData.revision);
 
   const [mode, setMode] = useState<InsightMode>('grid');
   const [gridStatusFilter, setGridStatusFilter] = useState<string>('all');
@@ -42,7 +43,7 @@ export default function ProjectInsightsScreen() {
   }, [monthOffset]);
 
   const gridQuery = useQuery({
-    queryKey: ['insights-grid', activeProjectId, gridStatusFilter, gridSortBy],
+    queryKey: ['insights-grid', activeProjectId, gridStatusFilter, gridSortBy, revision],
     enabled: Boolean(activeProjectId) && mode === 'grid',
     queryFn: async () => {
       const res = await apiClient.get(
@@ -53,7 +54,7 @@ export default function ProjectInsightsScreen() {
   });
 
   const timelineQuery = useQuery({
-    queryKey: ['insights-timeline', activeProjectId, timelineEventFilter],
+    queryKey: ['insights-timeline', activeProjectId, timelineEventFilter, revision],
     enabled: Boolean(activeProjectId) && mode === 'timeline',
     queryFn: async () => {
       const res = await apiClient.get(
@@ -64,7 +65,7 @@ export default function ProjectInsightsScreen() {
   });
 
   const calendarQuery = useQuery({
-    queryKey: ['insights-calendar', activeProjectId, currentMonthStr],
+    queryKey: ['insights-calendar', activeProjectId, currentMonthStr, revision],
     enabled: Boolean(activeProjectId) && mode === 'calendar',
     queryFn: async () => {
       const res = await apiClient.get(
@@ -95,7 +96,7 @@ export default function ProjectInsightsScreen() {
   });
 
   const analyticsQuery = useQuery({
-    queryKey: ['insights-analytics', activeProjectId],
+    queryKey: ['insights-analytics', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && mode === 'analytics',
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.insightsAnalytics(activeProjectId!));

@@ -1,10 +1,26 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { CalendarClock, FolderKanban, Home, Menu, Wallet } from 'lucide-react-native';
 import React from 'react';
+import { View } from 'react-native';
+import { LoadingState } from '../../components/ui';
+import { useAppSelector } from '../../store/hooks';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export default function TabsLayout() {
   const { theme } = useTheme();
+  const { isHydrated, isAuthenticated } = useAppSelector((s) => s.auth);
+
+  if (!isHydrated) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: theme.colors.background }}>
+        <LoadingState label="Restoring session..." />
+      </View>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/(auth)/login" />;
+  }
 
   return (
     <Tabs

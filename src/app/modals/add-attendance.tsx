@@ -1,21 +1,32 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ModalHeader } from '../../components/ModalHeader';
+import {
+  DraftPhoto,
+  OptionalPhotosField,
+  uploadOrQueueOptionalPhotos,
+} from '../../components/OptionalPhotosField';
 import { AppButton, AppCard, BodyText, FormField, SubtitleText, TitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { enqueueOfflineOperation, generateClientId } from '../../services/offlineSync';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
+import { refreshSyncCountsThunk } from '../../store/networkSlice';
+import { addWorkerOptimistic } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, statusLabel, todayIsoDate } from '../../utils/format';
 
 export default function AddAttendanceModal() {
   const { sectionId: initialSectionId } = useLocalSearchParams<{ sectionId?: string }>();
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isOnline = useAppSelector((s) => s.network.isOnline);
+  const revision = useAppSelector((s) => s.projectData.revision);
 
   const [sectionId, setSectionId] = useState(initialSectionId || '');
   const [workerId, setWorkerId] = useState('');
@@ -26,8 +37,8 @@ export default function AddAttendanceModal() {
   const [hoursWorked, setHoursWorked] = useState('8');
   const [overrideWage, setOverrideWage] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
 
-  // Quick inline new worker fields
   const [showNewWorker, setShowNewWorker] = useState(false);
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState('Mason');
@@ -35,7 +46,7 @@ export default function AddAttendanceModal() {
   const [error, setError] = useState<string | null>(null);
 
   const sectionsQuery = useQuery({
-    queryKey: ['sections', activeProjectId, false],
+    queryKey: ['sections', activeProjectId, false, revision],
     enabled: Boolean(activeProjectId),
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.sections(activeProjectId!));
@@ -44,7 +55,7 @@ export default function AddAttendanceModal() {
   });
 
   const workersQuery = useQuery({
-    queryKey: ['workers', activeProjectId],
+    queryKey: ['workers', activeProjectId, revision],
     enabled: Boolean(activeProjectId),
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.workers(activeProjectId!));
@@ -67,17 +78,28 @@ export default function AddAttendanceModal() {
       return res.data.data;
     },
     onSuccess: async (worker) => {
+      dispatch(addWorkerOptimistic(worker));
       setShowNewWorker(false);
       setNewName('');
       setWorkerId(worker._id);
-      await queryClient.invalidateQueries({ queryKey: ['workers', activeProjectId] });
+      await syncAllProjectViews(activeProjectId);
     },
     onError: (err) => setError(extractApiError(err)),
   });
 
   const attendanceMutation = useMutation({
     mutationFn: async () => {
-      await apiClient.post(API_ENDPOINTS.projects.attendance(activeProjectId!), {
+      const attachmentIds = await uploadOrQueueOptionalPhotos({
+        projectId: activeProjectId!,
+        sectionId,
+        entityType: 'attendance',
+        folder: 'photos',
+        photoStage: 'general',
+        photos,
+        isOnline,
+      });
+
+      const payload = {
         sectionId,
         workerId,
         date,
@@ -85,12 +107,20 @@ export default function AddAttendanceModal() {
         hoursWorked: attendanceType === 'custom_hours' ? Number(hoursWorked) : undefined,
         overrideWage: overrideWage ? Number(overrideWage) : undefined,
         overrideReason: overrideWage ? overrideReason.trim() : undefined,
-      });
+        attachments: attachmentIds,
+        clientGeneratedId: generateClientId('att'),
+      };
+
+      if (!isOnline) {
+        await enqueueOfflineOperation(activeProjectId!, 'attendance', payload);
+        await dispatch(refreshSyncCountsThunk());
+        return;
+      }
+
+      await apiClient.post(API_ENDPOINTS.projects.attendance(activeProjectId!), payload);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['workers', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['finance-overview', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),
@@ -108,7 +138,14 @@ export default function AddAttendanceModal() {
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
 
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 8,
+          }}
+        >
           <SubtitleText small>Select Worker *</SubtitleText>
           <AppButton
             title={showNewWorker ? 'Cancel' : '+ New Worker'}
@@ -125,7 +162,12 @@ export default function AddAttendanceModal() {
             </TitleText>
             <FormField label="Worker Name *" value={newName} onChangeText={setNewName} />
             <FormField label="Category *" value={newCategory} onChangeText={setNewCategory} />
-            <FormField label="Daily Wage *" keyboardType="numeric" value={newWage} onChangeText={setNewWage} />
+            <FormField
+              label="Daily Wage *"
+              keyboardType="numeric"
+              value={newWage}
+              onChangeText={setNewWage}
+            />
             <AppButton
               title="Save Worker"
               loading={addWorkerMutation.isPending}
@@ -249,6 +291,13 @@ export default function AddAttendanceModal() {
             onChangeText={setOverrideReason}
           />
         ) : null}
+
+        <OptionalPhotosField
+          label="Site Crew / Wage Sheet Photos (Optional)"
+          helperText="Attach attendance muster roll or site crew photo"
+          photos={photos}
+          onChange={setPhotos}
+        />
 
         <AppButton
           title="Save Attendance"

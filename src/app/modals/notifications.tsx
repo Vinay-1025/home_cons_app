@@ -7,16 +7,17 @@ import { ModalHeader } from '../../components/ModalHeader';
 import { AppButton, AppCard, BodyText, EmptyState, LoadingState, StatusBadge, TitleText } from '../../components/ui';
 import { apiClient } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { triggerSyncThunk } from '../../store/networkSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatShortDate } from '../../utils/format';
 
 export default function NotificationsModal() {
   const { theme } = useTheme();
+  const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const { pendingSyncCount, triggerSync, isSyncing } = useNetworkStore();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const { pendingSyncCount, isSyncing } = useAppSelector((s) => s.network);
 
   const notificationsQuery = useQuery({
     queryKey: ['notifications', activeProjectId],
@@ -52,7 +53,7 @@ export default function NotificationsModal() {
             </BodyText>
             <AppButton
               title={isSyncing ? 'Syncing...' : 'Retry Sync Now'}
-              onPress={() => activeProjectId && void triggerSync(activeProjectId)}
+              onPress={() => activeProjectId && void dispatch(triggerSyncThunk(activeProjectId))}
             />
           </AppCard>
         ) : null}

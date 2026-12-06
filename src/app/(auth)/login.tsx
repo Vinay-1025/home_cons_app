@@ -6,15 +6,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppButton, AppCard, BodyText, FormField, SubtitleText, TitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { loginThunk, registerThunk } from '../../store/authSlice';
+import { useAppDispatch } from '../../store/hooks';
 import { useTheme } from '../../theme/ThemeProvider';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 
 export default function LoginScreen() {
   const { theme, mode, toggleTheme } = useTheme();
-  const login = useAuthStore((s) => s.login);
-  const register = useAuthStore((s) => s.register);
+  const dispatch = useAppDispatch();
 
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
@@ -32,12 +32,19 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       if (authMode === 'login') {
-        await login(email.trim(), password);
+        await dispatch(loginThunk({ email: email.trim(), password })).unwrap();
         router.replace('/(tabs)/home');
       } else if (authMode === 'register') {
         if (name.trim().length < 2) throw new Error('Enter your full name');
         if (password.length < 8) throw new Error('Password must be at least 8 characters');
-        await register(name.trim(), email.trim(), password, phone.trim() || undefined);
+        await dispatch(
+          registerThunk({
+            name: name.trim(),
+            email: email.trim(),
+            password,
+            phone: phone.trim() || undefined,
+          })
+        ).unwrap();
         router.replace('/(tabs)/home');
       } else if (authMode === 'forgot') {
         const res = await apiClient.post(API_ENDPOINTS.auth.forgotPassword, { email: email.trim() });

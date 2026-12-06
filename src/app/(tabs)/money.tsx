@@ -19,7 +19,8 @@ import {
 import { mobileEnv } from '../../config/env';
 import { apiClient, extractApiError, getAccessToken } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchFinanceSnapshotThunk } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
@@ -48,7 +49,9 @@ const MONEY_TABS: Array<{ key: MoneyTab; label: string }> = [
 
 export default function MoneyManagementScreen() {
   const { theme } = useTheme();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const revision = useAppSelector((s) => s.projectData.revision);
 
   const [tab, setTab] = useState<MoneyTab>('overview');
   const [txTypeFilter, setTxTypeFilter] = useState<string>('all');
@@ -56,7 +59,7 @@ export default function MoneyManagementScreen() {
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const overviewQuery = useQuery({
-    queryKey: ['finance-overview', activeProjectId],
+    queryKey: ['finance-overview', activeProjectId, revision],
     enabled: Boolean(activeProjectId),
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.financeOverview(activeProjectId!));
@@ -65,7 +68,7 @@ export default function MoneyManagementScreen() {
   });
 
   const transactionsQuery = useQuery({
-    queryKey: ['transactions', activeProjectId, txTypeFilter, txStatusFilter],
+    queryKey: ['transactions', activeProjectId, txTypeFilter, txStatusFilter, revision],
     enabled: Boolean(activeProjectId) && tab === 'transactions',
     queryFn: async () => {
       const res = await apiClient.get(
@@ -76,7 +79,7 @@ export default function MoneyManagementScreen() {
   });
 
   const purchasesQuery = useQuery({
-    queryKey: ['purchases', activeProjectId],
+    queryKey: ['purchases', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && (tab === 'purchases' || tab === 'outstanding'),
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.purchases(activeProjectId!));
@@ -85,7 +88,7 @@ export default function MoneyManagementScreen() {
   });
 
   const suppliersQuery = useQuery({
-    queryKey: ['suppliers', activeProjectId],
+    queryKey: ['suppliers', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && tab === 'suppliers',
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.suppliers(activeProjectId!));
@@ -94,7 +97,7 @@ export default function MoneyManagementScreen() {
   });
 
   const paymentsQuery = useQuery({
-    queryKey: ['payments', activeProjectId, tab],
+    queryKey: ['payments', activeProjectId, tab, revision],
     enabled: Boolean(activeProjectId) && (tab === 'labour' || tab === 'advances'),
     queryFn: async () => {
       const query =
@@ -109,7 +112,7 @@ export default function MoneyManagementScreen() {
   });
 
   const budgetsQuery = useQuery({
-    queryKey: ['budgets', activeProjectId],
+    queryKey: ['budgets', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && tab === 'budgets',
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.budgets(activeProjectId!));
@@ -576,25 +579,31 @@ export default function MoneyManagementScreen() {
           budgetsQuery.isLoading ? (
             <LoadingState />
           ) : (
-            <AppCard>
-              <TitleText variant="cardTitle" style={{ marginBottom: 6 }}>
-                Project Budget Allocation
-              </TitleText>
-              <BodyText>
-                Total Project Budget: {formatCurrency(overviewQuery.data?.totalBudget ?? 0, currency)}
-              </BodyText>
-              <BodyText muted style={{ marginTop: 4 }}>
-                Utilized: {overviewQuery.data?.budgetUtilizationPercent ?? 0}%
-              </BodyText>
-              {(budgetsQuery.data ?? []).map(
-                (b: { _id: string; category?: string; allocatedAmount: number; sectionId?: { name: string } }) => (
-                  <View key={b._id} style={[styles.rowBetween, { marginTop: 10 }]}>
-                    <BodyText>{b.sectionId?.name || b.category || 'Allocation'}</BodyText>
-                    <BodyText variant="numericBody">{formatCurrency(b.allocatedAmount, currency)}</BodyText>
-                  </View>
-                )
-              )}
-            </AppCard>
+            <View style={{ gap: 10 }}>
+              <AppButton
+                title="+ Add Budget Allocation"
+                onPress={() => router.push('/modals/add-budget' as never)}
+              />
+              <AppCard>
+                <TitleText variant="cardTitle" style={{ marginBottom: 6 }}>
+                  Project Budget Allocation
+                </TitleText>
+                <BodyText>
+                  Total Project Budget: {formatCurrency(overviewQuery.data?.totalBudget ?? 0, currency)}
+                </BodyText>
+                <BodyText muted style={{ marginTop: 4 }}>
+                  Utilized: {overviewQuery.data?.budgetUtilizationPercent ?? 0}%
+                </BodyText>
+                {(budgetsQuery.data ?? []).map(
+                  (b: { _id: string; category?: string; allocatedAmount: number; sectionId?: { name: string } }) => (
+                    <View key={b._id} style={[styles.rowBetween, { marginTop: 10 }]}>
+                      <BodyText>{b.sectionId?.name || b.category || 'Allocation'}</BodyText>
+                      <BodyText variant="numericBody">{formatCurrency(b.allocatedAmount, currency)}</BodyText>
+                    </View>
+                  )
+                )}
+              </AppCard>
+            </View>
           )
         ) : (
           <View style={{ gap: 10 }}>

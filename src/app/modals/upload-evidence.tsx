@@ -9,15 +9,15 @@ import { ModalHeader } from '../../components/ModalHeader';
 import { AppButton, BodyText, FormField, SubtitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
 import { useTheme } from '../../theme/ThemeProvider';
 import { statusLabel } from '../../utils/format';
 
 export default function UploadEvidenceModal() {
   const { sectionId: initialSectionId } = useLocalSearchParams<{ sectionId?: string }>();
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
 
   const [sectionId, setSectionId] = useState<string | null>(initialSectionId || null);
   const [caption, setCaption] = useState('');
@@ -99,11 +99,7 @@ export default function UploadEvidenceModal() {
       });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['documents', activeProjectId] });
-      if (sectionId) {
-        await queryClient.invalidateQueries({ queryKey: ['section-photos', activeProjectId, sectionId] });
-        await queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      }
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),

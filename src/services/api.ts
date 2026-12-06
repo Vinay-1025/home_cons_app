@@ -12,6 +12,13 @@ const memoryFallback = new Map<string, string>();
 
 export async function getStoredToken(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        return window.localStorage.getItem(key);
+      }
+    } catch {
+      // ignore storage errors
+    }
     return memoryFallback.get(key) ?? null;
   }
   return SecureStore.getItemAsync(key);
@@ -20,6 +27,13 @@ export async function getStoredToken(key: string): Promise<string | null> {
 export async function setStoredToken(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') {
     memoryFallback.set(key, value);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(key, value);
+      }
+    } catch {
+      // ignore storage errors
+    }
     return;
   }
   await SecureStore.setItemAsync(key, value);
@@ -28,6 +42,13 @@ export async function setStoredToken(key: string, value: string): Promise<void> 
 export async function deleteStoredToken(key: string): Promise<void> {
   if (Platform.OS === 'web') {
     memoryFallback.delete(key);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore storage errors
+    }
     return;
   }
   await SecureStore.deleteItemAsync(key);
@@ -116,7 +137,11 @@ apiClient.interceptors.response.use(
 
       try {
         const refreshToken = await getRefreshToken();
-        if (!refreshToken) throw new Error('Missing refresh token');
+        if (!refreshToken) {
+          await clearAuthTokens();
+          onSessionExpiredHandler?.();
+          return Promise.reject(error);
+        }
         const res = await axios.post(`${mobileEnv.apiBaseUrl}${API_ENDPOINTS.auth.refresh}`, {
           refreshToken,
         });

@@ -7,12 +7,12 @@ import { ModalHeader } from '../../components/ModalHeader';
 import { AppCard, BodyText, EmptyState, FormField, LoadingState, TitleText } from '../../components/ui';
 import { apiClient } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppSelector } from '../../store/hooks';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export default function GlobalSearchModal() {
   const { theme } = useTheme();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
   const [query, setQuery] = useState('');
 
   const searchQuery = useQuery({

@@ -9,8 +9,10 @@ import { AppButton, BodyText, FormField, SubtitleText } from '../../components/u
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
 import { enqueueOfflineOperation, enqueueOfflinePhoto, generateClientId } from '../../services/offlineSync';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
+import { refreshSyncCountsThunk } from '../../store/networkSlice';
+import { addWorkLogOptimistic } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { todayIsoDate } from '../../utils/format';
 
@@ -25,9 +27,9 @@ interface SelectedPhoto {
 export default function AddWorkLogModal() {
   const { sectionId: initialSectionId } = useLocalSearchParams<{ sectionId?: string }>();
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const { isOnline, refreshCounts } = useNetworkStore();
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isOnline = useAppSelector((s) => s.network.isOnline);
 
   const [sectionId, setSectionId] = useState(initialSectionId || '');
   const [workDate, setWorkDate] = useState(todayIsoDate());
@@ -159,18 +161,24 @@ export default function AddWorkLogModal() {
 
       if (!isOnline) {
         await enqueueOfflineOperation(activeProjectId!, 'daily_work', payload);
-        await refreshCounts();
+        dispatch(
+          addWorkLogOptimistic({
+            _id: payload.clientGeneratedId,
+            workDate: payload.workDate,
+            title: payload.title,
+            sectionId: { _id: sectionId, name: 'Queued Offline' },
+          })
+        );
+        await dispatch(refreshSyncCountsThunk());
         return { offlineQueued: true };
       }
 
       const res = await apiClient.post(API_ENDPOINTS.projects.workLogs(activeProjectId!), payload);
+      dispatch(addWorkLogOptimistic(res.data.data));
       return res.data.data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      await queryClient.invalidateQueries({ queryKey: ['section-overview', activeProjectId, sectionId] });
-      await queryClient.invalidateQueries({ queryKey: ['insights-timeline', activeProjectId] });
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),

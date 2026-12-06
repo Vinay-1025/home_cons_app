@@ -4,12 +4,19 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ModalHeader } from '../../components/ModalHeader';
+import {
+  DraftPhoto,
+  OptionalPhotosField,
+  uploadOrQueueOptionalPhotos,
+} from '../../components/OptionalPhotosField';
 import { AppButton, BodyText, FormField, SubtitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
 import { enqueueOfflineOperation, generateClientId } from '../../services/offlineSync';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
+import { refreshSyncCountsThunk } from '../../store/networkSlice';
+import { addStoppageOptimistic } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { statusLabel, todayIsoDate } from '../../utils/format';
 
@@ -29,9 +36,9 @@ const STOPPAGE_REASONS = [
 export default function MarkStoppageModal() {
   const { sectionId: initialSectionId } = useLocalSearchParams<{ sectionId?: string }>();
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const { isOnline, refreshCounts } = useNetworkStore();
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isOnline = useAppSelector((s) => s.network.isOnline);
 
   const [sectionId, setSectionId] = useState<string | null>(initialSectionId || null);
   const [date, setDate] = useState(todayIsoDate());
@@ -41,6 +48,7 @@ export default function MarkStoppageModal() {
   const [unavoidableExpenseTitle, setUnavoidableExpenseTitle] = useState('');
   const [unavoidableExpenseAmount, setUnavoidableExpenseAmount] = useState('');
   const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const sectionsQuery = useQuery({
@@ -54,12 +62,23 @@ export default function MarkStoppageModal() {
 
   const submitMutation = useMutation({
     mutationFn: async () => {
+      const photoIds = await uploadOrQueueOptionalPhotos({
+        projectId: activeProjectId!,
+        sectionId,
+        entityType: 'stoppage',
+        folder: 'photos',
+        photoStage: 'general',
+        photos,
+        isOnline,
+      });
+
       const payload = {
         sectionId,
         date: date.trim(),
         reason,
         description: description.trim() || undefined,
         expectedRestartDate: expectedRestartDate.trim() || undefined,
+        photos: photoIds,
         notes: notes.trim() || undefined,
         clientGeneratedId: generateClientId('stop'),
       };
@@ -76,11 +95,19 @@ export default function MarkStoppageModal() {
             clientGeneratedId: generateClientId('exp'),
           });
         }
-        await refreshCounts();
+        await dispatch(refreshSyncCountsThunk());
+        dispatch(
+          addStoppageOptimistic({
+            _id: payload.clientGeneratedId,
+            date: payload.date,
+            reason: payload.reason,
+          })
+        );
         return;
       }
 
       const stopRes = await apiClient.post(API_ENDPOINTS.projects.stoppages(activeProjectId!), payload);
+      dispatch(addStoppageOptimistic(stopRes.data.data));
       if (Number(unavoidableExpenseAmount) > 0) {
         await apiClient.post(API_ENDPOINTS.projects.expenses(activeProjectId!), {
           sectionId,
@@ -90,16 +117,12 @@ export default function MarkStoppageModal() {
           title: unavoidableExpenseTitle.trim() || 'Unavoidable stoppage day cost',
           amount: Number(unavoidableExpenseAmount),
           initialAmountPaid: Number(unavoidableExpenseAmount),
+          receiptAttachments: photoIds,
         });
       }
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['insights-timeline', activeProjectId] });
-      if (sectionId) {
-        await queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-        await queryClient.invalidateQueries({ queryKey: ['section-overview', activeProjectId, sectionId] });
-      }
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),
@@ -226,6 +249,13 @@ export default function MarkStoppageModal() {
           onChangeText={setUnavoidableExpenseAmount}
         />
         <FormField label="Notes" multiline value={notes} onChangeText={setNotes} />
+
+        <OptionalPhotosField
+          label="Stoppage Evidence Photos (Optional)"
+          helperText="Attach weather, site condition, or standby equipment receipt photos"
+          photos={photos}
+          onChange={setPhotos}
+        />
 
         <AppButton
           title="Save Work Stoppage"

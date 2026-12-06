@@ -27,8 +27,10 @@ import {
 } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { logoutThunk } from '../../store/authSlice';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { triggerSyncThunk } from '../../store/networkSlice';
+import { clearProjectData } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
@@ -36,15 +38,16 @@ type MoreSection = 'menu' | 'materials' | 'workers' | 'documents' | 'reports' | 
 
 export default function MoreHubScreen() {
   const { theme, mode, preference, setPreference } = useTheme();
-  const user = useAuthStore((s) => s.user);
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const logout = useAuthStore((s) => s.logout);
-  const { pendingSyncCount, triggerSync, isSyncing } = useNetworkStore();
+  const dispatch = useAppDispatch();
+  const user = useAppSelector((s) => s.auth.user);
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const revision = useAppSelector((s) => s.projectData.revision);
+  const { pendingSyncCount, isSyncing } = useAppSelector((s) => s.network);
   const [view, setView] = useState<MoreSection>('menu');
   const [reportMsg, setReportMsg] = useState<string | null>(null);
 
   const materialsQuery = useQuery({
-    queryKey: ['materials', activeProjectId],
+    queryKey: ['materials', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && view === 'materials',
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.materials(activeProjectId!));
@@ -53,7 +56,7 @@ export default function MoreHubScreen() {
   });
 
   const workersQuery = useQuery({
-    queryKey: ['workers', activeProjectId],
+    queryKey: ['workers', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && view === 'workers',
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.workers(activeProjectId!));
@@ -62,7 +65,7 @@ export default function MoreHubScreen() {
   });
 
   const documentsQuery = useQuery({
-    queryKey: ['documents', activeProjectId],
+    queryKey: ['documents', activeProjectId, revision],
     enabled: Boolean(activeProjectId) && view === 'documents',
     queryFn: async () => {
       const res = await apiClient.get(API_ENDPOINTS.projects.documents(activeProjectId!));
@@ -388,7 +391,7 @@ export default function MoreHubScreen() {
                 title={isSyncing ? 'Syncing...' : 'Sync Now'}
                 variant="secondary"
                 disabled={!activeProjectId || isSyncing}
-                onPress={() => activeProjectId && void triggerSync(activeProjectId)}
+                onPress={() => activeProjectId && void dispatch(triggerSyncThunk(activeProjectId))}
               />
             </AppCard>
 
@@ -407,7 +410,8 @@ export default function MoreHubScreen() {
               title="Sign Out"
               variant="danger"
               onPress={async () => {
-                await logout();
+                await dispatch(logoutThunk());
+                dispatch(clearProjectData());
                 router.replace('/(auth)/login');
               }}
             />

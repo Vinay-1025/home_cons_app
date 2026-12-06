@@ -12,6 +12,10 @@ import {
 } from '../services/offlineSync';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 import { buildTheme, fontFamilies } from '../theme/tokens';
+import projectDataReducer, {
+  addBudgetOptimistic,
+  addSectionOptimistic,
+} from '../store/projectSlice';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
@@ -117,5 +121,34 @@ describe('Client Design System, Theme Switching & Offline Sync', () => {
     queue = await getSyncQueue();
     expect(queue[0].status).toBe('synced');
     postSpy.mockRestore();
+  });
+
+  it('immediately updates Redux Toolkit store state when adding sections or budgets', () => {
+    let state = projectDataReducer(undefined, { type: '@@INIT' });
+    expect(state.sections).toHaveLength(0);
+    expect(state.revision).toBe(0);
+
+    state = projectDataReducer(
+      state,
+      addSectionOptimistic({
+        _id: 'sec-new',
+        name: 'Basement',
+        order: 0,
+        status: 'not_started',
+        progress: 0,
+        estimatedBudget: 500000,
+        isArchived: false,
+      })
+    );
+    expect(state.sections).toHaveLength(1);
+    expect(state.sections[0].name).toBe('Basement');
+    expect(state.revision).toBe(1);
+
+    state = projectDataReducer(
+      state,
+      addBudgetOptimistic({ _id: 'bud-1', allocatedAmount: 250000, category: 'Materials' })
+    );
+    expect(state.budgets).toHaveLength(1);
+    expect(state.revision).toBe(2);
   });
 });

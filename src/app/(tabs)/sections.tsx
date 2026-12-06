@@ -1,7 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Archive, ArrowDown, ArrowUp, ChevronRight, FolderPlus, RotateCcw } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import { Archive, ArrowDown, ArrowUp, ChevronRight, RotateCcw } from 'lucide-react-native';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -9,77 +8,53 @@ import {
   AppCard,
   BodyText,
   EmptyState,
-  ErrorState,
   LoadingState,
   ProgressBar,
   StatusBadge,
   SubtitleText,
   TitleText,
 } from '../../components/ui';
-import { apiClient, extractApiError } from '../../services/api';
+import { apiClient } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
+import { fetchSectionsThunk, SectionRecord } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
-interface SectionItem {
-  _id: string;
-  name: string;
-  description?: string;
-  parentSectionId?: string | null;
-  color?: string;
-  order: number;
-  status: string;
-  progress: number;
-  estimatedBudget: number;
-  startDate?: string;
-  expectedCompletionDate?: string;
-  isArchived: boolean;
-}
-
 export default function SectionsStructureScreen() {
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const reduxSections = useAppSelector((s) => s.projectData.sections);
   const [filter, setFilter] = useState<'active' | 'completed' | 'archived'>('active');
+  const [refreshing, setRefreshing] = useState(false);
 
-  const sectionsQuery = useQuery({
-    queryKey: ['sections', activeProjectId, filter === 'archived'],
-    enabled: Boolean(activeProjectId),
-    queryFn: async () => {
-      const res = await apiClient.get(
-        `${API_ENDPOINTS.projects.sections(activeProjectId!)}?includeArchived=${filter === 'archived'}`
+  const loadSections = async () => {
+    if (!activeProjectId) return;
+    setRefreshing(true);
+    try {
+      await dispatch(
+        fetchSectionsThunk({ projectId: activeProjectId, includeArchived: filter === 'archived' })
       );
-      return res.data.data as SectionItem[];
-    },
-  });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
-  const reorderMutation = useMutation({
-    mutationFn: async (items: Array<{ sectionId: string; order: number }>) => {
-      await apiClient.patch(API_ENDPOINTS.projects.sectionReorder(activeProjectId!), { items });
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['sections', activeProjectId] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
-    },
-  });
-
-  const archiveMutation = useMutation({
-    mutationFn: async (sectionId: string) => {
-      await apiClient.post(API_ENDPOINTS.projects.sectionArchive(activeProjectId!, sectionId));
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['sections', activeProjectId] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
-    },
-  });
+  useEffect(() => {
+    if (activeProjectId) {
+      void dispatch(
+        fetchSectionsThunk({ projectId: activeProjectId, includeArchived: filter === 'archived' })
+      );
+    }
+  }, [activeProjectId, filter, dispatch]);
 
   const filteredSections = useMemo(() => {
-    const all = sectionsQuery.data ?? [];
-    if (filter === 'archived') return all.filter((s) => s.isArchived);
-    if (filter === 'completed') return all.filter((s) => !s.isArchived && s.status === 'completed');
-    return all.filter((s) => !s.isArchived);
-  }, [sectionsQuery.data, filter]);
+    if (filter === 'archived') return reduxSections.filter((s) => s.isArchived);
+    if (filter === 'completed') return reduxSections.filter((s) => !s.isArchived && s.status === 'completed');
+    return reduxSections.filter((s) => !s.isArchived);
+  }, [reduxSections, filter]);
 
   const topLevel = useMemo(
     () => filteredSections.filter((s) => !s.parentSectionId),
@@ -89,26 +64,49 @@ export default function SectionsStructureScreen() {
   const childrenOf = (parentId: string) =>
     filteredSections.filter((s) => s.parentSectionId === parentId);
 
-  const moveSection = (idx: number, delta: number) => {
+  const moveSection = async (idx: number, delta: number) => {
+    if (!activeProjectId) return;
     const targetIdx = idx + delta;
     if (targetIdx < 0 || targetIdx >= topLevel.length) return;
     const copy = [...topLevel];
     const [moved] = copy.splice(idx, 1);
     copy.splice(targetIdx, 0, moved);
-    reorderMutation.mutate(copy.map((s, i) => ({ sectionId: s._id, order: i })));
+    await apiClient.patch(API_ENDPOINTS.projects.sectionReorder(activeProjectId), {
+      items: copy.map((s, i) => ({ sectionId: s._id, order: i })),
+    });
+    await syncAllProjectViews(activeProjectId);
   };
 
-  const confirmArchive = (sec: SectionItem) => {
-    Alert.alert('Archive Section', `Archive "${sec.name}"? All historical logs and financials remain preserved.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Archive', style: 'destructive', onPress: () => archiveMutation.mutate(sec._id) },
-    ]);
+  const confirmArchive = (sec: SectionRecord) => {
+    if (!activeProjectId) return;
+    Alert.alert(
+      'Archive Section',
+      `Archive "${sec.name}"? All historical logs and financials remain preserved.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Archive',
+          style: 'destructive',
+          onPress: async () => {
+            await apiClient.post(API_ENDPOINTS.projects.sectionArchive(activeProjectId, sec._id));
+            await syncAllProjectViews(activeProjectId);
+          },
+        },
+      ]
+    );
   };
 
-  const renderSectionCard = (sec: SectionItem, idx: number, isChild = false, siblingCount = 1) => (
+  const renderSectionCard = (sec: SectionRecord, idx: number, isChild = false, siblingCount = 1) => (
     <AppCard
       key={sec._id}
-      style={[styles.card, isChild && { marginLeft: 20, borderLeftWidth: 3, borderLeftColor: sec.color || theme.colors.accent }]}
+      style={[
+        styles.card,
+        isChild && {
+          marginLeft: 20,
+          borderLeftWidth: 3,
+          borderLeftColor: sec.color || theme.colors.accent,
+        },
+      ]}
       onPress={() => router.push(`/section/${sec._id}` as never)}
     >
       <View style={styles.cardTop}>
@@ -167,7 +165,7 @@ export default function SectionsStructureScreen() {
               <Pressable
                 onPress={(e) => {
                   e.stopPropagation();
-                  moveSection(idx, -1);
+                  void moveSection(idx, -1);
                 }}
                 style={styles.smallIconBtn}
               >
@@ -176,7 +174,7 @@ export default function SectionsStructureScreen() {
               <Pressable
                 onPress={(e) => {
                   e.stopPropagation();
-                  moveSection(idx, 1);
+                  void moveSection(idx, 1);
                 }}
                 style={styles.smallIconBtn}
               >
@@ -217,7 +215,6 @@ export default function SectionsStructureScreen() {
         />
       </View>
 
-      {/* Filter Pills */}
       <View style={styles.filterRow}>
         {(['active', 'completed', 'archived'] as const).map((tab) => {
           const active = filter === tab;
@@ -248,8 +245,8 @@ export default function SectionsStructureScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
-            refreshing={sectionsQuery.isRefetching}
-            onRefresh={() => void sectionsQuery.refetch()}
+            refreshing={refreshing}
+            onRefresh={() => void loadSections()}
             tintColor={theme.colors.primary}
           />
         }
@@ -259,13 +256,8 @@ export default function SectionsStructureScreen() {
             title="No active project"
             description="Create a house project from Home first."
           />
-        ) : sectionsQuery.isLoading ? (
+        ) : refreshing && filteredSections.length === 0 ? (
           <LoadingState label="Loading construction structure..." />
-        ) : sectionsQuery.isError ? (
-          <ErrorState
-            message={extractApiError(sectionsQuery.error)}
-            onRetry={() => void sectionsQuery.refetch()}
-          />
         ) : filteredSections.length === 0 ? (
           <EmptyState
             title="No sections found"

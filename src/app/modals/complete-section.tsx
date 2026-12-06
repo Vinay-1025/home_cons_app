@@ -4,18 +4,24 @@ import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ModalHeader } from '../../components/ModalHeader';
+import {
+  DraftPhoto,
+  OptionalPhotosField,
+  uploadOrQueueOptionalPhotos,
+} from '../../components/OptionalPhotosField';
 import { AppButton, AppCard, BodyText, FormField, LoadingState, TitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, todayIsoDate } from '../../utils/format';
 
 export default function CompleteSectionModal() {
   const { sectionId } = useLocalSearchParams<{ sectionId: string }>();
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isOnline = useAppSelector((s) => s.network.isOnline);
 
   const [actualCompletionDate, setActualCompletionDate] = useState(todayIsoDate());
   const [finalDescription, setFinalDescription] = useState('');
@@ -23,6 +29,7 @@ export default function CompleteSectionModal() {
   const [issuesResolved, setIssuesResolved] = useState('');
   const [outstandingIssues, setOutstandingIssues] = useState('');
   const [completionNotes, setCompletionNotes] = useState('');
+  const [finalPhotos, setFinalPhotos] = useState<DraftPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const overviewQuery = useQuery({
@@ -38,6 +45,16 @@ export default function CompleteSectionModal() {
 
   const completeMutation = useMutation({
     mutationFn: async () => {
+      const uploadedPhotoIds = await uploadOrQueueOptionalPhotos({
+        projectId: activeProjectId!,
+        sectionId,
+        entityType: 'completion',
+        folder: 'photos',
+        photoStage: 'final',
+        photos: finalPhotos,
+        isOnline,
+      });
+
       const res = await apiClient.post(
         API_ENDPOINTS.projects.sectionComplete(activeProjectId!, sectionId!),
         {
@@ -46,16 +63,14 @@ export default function CompleteSectionModal() {
           finalObservations: finalObservations.trim() || undefined,
           issuesResolved: issuesResolved.trim() || undefined,
           outstandingIssues: outstandingIssues.trim() || undefined,
+          finalPhotos: uploadedPhotoIds,
           completionNotes: completionNotes.trim() || undefined,
         }
       );
       return res.data.data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['section-overview', activeProjectId, sectionId] });
-      await queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      await queryClient.invalidateQueries({ queryKey: ['sections', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),
@@ -134,6 +149,13 @@ export default function CompleteSectionModal() {
           multiline
           value={completionNotes}
           onChangeText={setCompletionNotes}
+        />
+
+        <OptionalPhotosField
+          label="Final Inspection Photos (Optional)"
+          helperText="Attach finished work photos for the completion report"
+          photos={finalPhotos}
+          onChange={setFinalPhotos}
         />
 
         <AppButton

@@ -4,20 +4,27 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ModalHeader } from '../../components/ModalHeader';
+import {
+  DraftPhoto,
+  OptionalPhotosField,
+  uploadOrQueueOptionalPhotos,
+} from '../../components/OptionalPhotosField';
 import { AppButton, BodyText, FormField, SubtitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
 import { enqueueOfflineOperation, generateClientId } from '../../services/offlineSync';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
+import { refreshSyncCountsThunk } from '../../store/networkSlice';
+import { addSectionOptimistic } from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { sectionColorOptions } from '../../theme/tokens';
 
 export default function CreateSectionModal() {
   const { theme } = useTheme();
-  const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const { isOnline, refreshCounts } = useNetworkStore();
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isOnline = useAppSelector((s) => s.network.isOnline);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -26,6 +33,7 @@ export default function CreateSectionModal() {
   const [expectedCompletionDate, setExpectedCompletionDate] = useState('');
   const [parentSectionId, setParentSectionId] = useState<string | null>(null);
   const [color, setColor] = useState<string>(sectionColorOptions[0]);
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const sectionsQuery = useQuery({
@@ -39,6 +47,15 @@ export default function CreateSectionModal() {
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      const attachmentIds = await uploadOrQueueOptionalPhotos({
+        projectId: activeProjectId!,
+        entityType: 'section',
+        folder: 'photos',
+        photoStage: 'before',
+        photos,
+        isOnline,
+      });
+
       const payload = {
         name: name.trim(),
         description: description.trim() || undefined,
@@ -47,19 +64,34 @@ export default function CreateSectionModal() {
         expectedCompletionDate: expectedCompletionDate.trim() || undefined,
         parentSectionId,
         color,
+        attachments: attachmentIds,
         clientGeneratedId: generateClientId('sec'),
       };
       if (!isOnline) {
         await enqueueOfflineOperation(activeProjectId!, 'section', payload);
-        await refreshCounts();
+        dispatch(
+          addSectionOptimistic({
+            _id: payload.clientGeneratedId,
+            name: payload.name,
+            description: payload.description,
+            parentSectionId: payload.parentSectionId,
+            color: payload.color,
+            order: 999,
+            status: 'not_started',
+            progress: 0,
+            estimatedBudget: payload.estimatedBudget,
+            isArchived: false,
+          })
+        );
+        await dispatch(refreshSyncCountsThunk());
         return { offlineQueued: true };
       }
       const res = await apiClient.post(API_ENDPOINTS.projects.sections(activeProjectId!), payload);
+      dispatch(addSectionOptimistic(res.data.data));
       return res.data.data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['sections', activeProjectId] });
-      await queryClient.invalidateQueries({ queryKey: ['dashboard', activeProjectId] });
+      await syncAllProjectViews(activeProjectId);
       router.back();
     },
     onError: (err) => setError(extractApiError(err)),
@@ -85,7 +117,7 @@ export default function CreateSectionModal() {
         subtitle="Define any stage or custom work area"
         onClose={() => router.back()}
       />
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -205,6 +237,13 @@ export default function CreateSectionModal() {
             </ScrollView>
           </View>
         ) : null}
+
+        <OptionalPhotosField
+          label="Section Reference Photos (Optional)"
+          helperText="Attach initial site condition, drawing, or estimate photos"
+          photos={photos}
+          onChange={setPhotos}
+        />
 
         <AppButton
           title={isOnline ? 'Create Section' : 'Save Section Offline'}

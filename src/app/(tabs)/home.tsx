@@ -1,9 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
   Bell,
   CloudOff,
-  FolderPlus,
   Moon,
   Plus,
   RefreshCw,
@@ -27,66 +25,52 @@ import {
   SubtitleText,
   TitleText,
 } from '../../components/ui';
-import { apiClient, extractApiError } from '../../services/api';
-import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
-import { useNetworkStore } from '../../store/networkStore';
+import { selectActiveProjectThunk } from '../../store/authSlice';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { triggerSyncThunk } from '../../store/networkSlice';
+import {
+  fetchDashboardThunk,
+  fetchProjectsThunk,
+  refreshAllProjectDataThunk,
+} from '../../store/projectSlice';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
 export default function HomeDashboardScreen() {
   const { theme, mode, toggleTheme } = useTheme();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
-  const setActiveProjectId = useAuthStore((s) => s.setActiveProjectId);
-  const { isOnline, pendingSyncCount, triggerSync, isSyncing } = useNetworkStore();
+  const dispatch = useAppDispatch();
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
+  const { isOnline, pendingSyncCount, isSyncing } = useAppSelector((s) => s.network);
+  const { projects, dashboard, notifications, loadingProjects, loadingDashboard, lastError } =
+    useAppSelector((s) => s.projectData);
   const [quickActionsVisible, setQuickActionsVisible] = useState(false);
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects'],
-    queryFn: async () => {
-      const res = await apiClient.get(API_ENDPOINTS.projects.list);
-      return res.data.data as Array<{
-        _id: string;
-        name: string;
-        location?: string;
-        status: string;
-        currency: string;
-        totalBudget: number;
-      }>;
-    },
-  });
+  useEffect(() => {
+    if (isAuthenticated) {
+      void dispatch(fetchProjectsThunk());
+    }
+  }, [dispatch, isAuthenticated]);
 
   useEffect(() => {
-    if (!activeProjectId && projectsQuery.data && projectsQuery.data.length > 0) {
-      void setActiveProjectId(projectsQuery.data[0]._id);
+    if (!activeProjectId && projects.length > 0) {
+      void dispatch(selectActiveProjectThunk(projects[0]._id));
     }
-  }, [activeProjectId, projectsQuery.data, setActiveProjectId]);
+  }, [activeProjectId, projects, dispatch]);
 
-  const dashboardQuery = useQuery({
-    queryKey: ['dashboard', activeProjectId],
-    enabled: Boolean(activeProjectId),
-    queryFn: async () => {
-      const res = await apiClient.get(API_ENDPOINTS.projects.dashboard(activeProjectId!));
-      return res.data.data;
-    },
-  });
+  useEffect(() => {
+    if (isAuthenticated && activeProjectId) {
+      void dispatch(refreshAllProjectDataThunk(activeProjectId));
+    }
+  }, [activeProjectId, isAuthenticated, dispatch]);
 
-  const notificationsQuery = useQuery({
-    queryKey: ['notifications', activeProjectId],
-    enabled: Boolean(activeProjectId),
-    queryFn: async () => {
-      const res = await apiClient.get(API_ENDPOINTS.projects.notifications(activeProjectId!));
-      return res.data.data as Array<{ _id: string; isRead: boolean }>;
-    },
-  });
-
-  const unreadCount = (notificationsQuery.data ?? []).filter((n) => !n.isRead).length;
-  const dash = dashboardQuery.data;
+  const unreadCount = notifications.filter((n: { isRead: boolean }) => !n.isRead).length;
+  const dash = dashboard;
   const currency = dash?.project?.currency || 'INR';
 
   const handleRefresh = () => {
-    void projectsQuery.refetch();
-    if (activeProjectId) void dashboardQuery.refetch();
+    void dispatch(fetchProjectsThunk());
+    if (activeProjectId) void dispatch(refreshAllProjectDataThunk(activeProjectId));
   };
 
   return (
@@ -95,7 +79,7 @@ export default function HomeDashboardScreen() {
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
-            refreshing={dashboardQuery.isRefetching}
+            refreshing={loadingDashboard}
             onRefresh={handleRefresh}
             tintColor={theme.colors.primary}
           />
@@ -171,29 +155,30 @@ export default function HomeDashboardScreen() {
                   : `${pendingSyncCount} offline record(s) ready to sync`}
               </BodyText>
             </View>
-            {isOnline && activeProjectId ? (
-              <Pressable onPress={() => triggerSync(activeProjectId)} style={{ padding: 6 }}>
+            {isOnline && activeProjectId && !isSyncing ? (
+              <Pressable
+                onPress={() => void dispatch(triggerSyncThunk(activeProjectId))}
+                style={{ padding: 6 }}
+              >
                 <RefreshCw size={18} color={theme.colors.info} />
               </Pressable>
             ) : null}
           </AppCard>
         ) : null}
 
-        {projectsQuery.isLoading ? (
+        {loadingProjects && projects.length === 0 ? (
           <LoadingState label="Loading your projects..." />
-        ) : projectsQuery.isError ? (
-          <ErrorState message={extractApiError(projectsQuery.error)} onRetry={handleRefresh} />
-        ) : !activeProjectId || (projectsQuery.data?.length ?? 0) === 0 ? (
+        ) : !activeProjectId || projects.length === 0 ? (
           <EmptyState
             title="Start your house construction project"
             description="Create your project to build custom construction sections, track daily work, manage workers, and monitor every rupee spent."
             actionTitle="Create House Project"
             onAction={() => router.push('/modals/create-project' as never)}
           />
-        ) : dashboardQuery.isLoading ? (
+        ) : loadingDashboard && !dash ? (
           <LoadingState label="Loading project dashboard..." />
-        ) : dashboardQuery.isError ? (
-          <ErrorState message={extractApiError(dashboardQuery.error)} onRetry={handleRefresh} />
+        ) : lastError && !dash ? (
+          <ErrorState message={lastError} onRetry={handleRefresh} />
         ) : dash ? (
           <>
             {/* Overview KPI Cards */}
@@ -273,11 +258,14 @@ export default function HomeDashboardScreen() {
                 <SubtitleText style={{ color: theme.colors.warning, marginBottom: 6 }}>
                   Recent Work Stoppage Alerts
                 </SubtitleText>
-                {dash.stoppageAlerts.map((st: { _id: string; date: string; reason: string; sectionId?: { name: string } }) => (
-                  <BodyText key={st._id} variant="bodyMedium" style={{ marginBottom: 2 }}>
-                    • {formatShortDate(st.date)} — {st.sectionId?.name || 'Entire Project'} ({statusLabel(st.reason)})
-                  </BodyText>
-                ))}
+                {dash.stoppageAlerts.map(
+                  (st: { _id: string; date: string; reason: string; sectionId?: { name: string } }) => (
+                    <BodyText key={st._id} variant="bodyMedium" style={{ marginBottom: 2 }}>
+                      • {formatShortDate(st.date)} — {st.sectionId?.name || 'Entire Project'} (
+                      {statusLabel(st.reason)})
+                    </BodyText>
+                  )
+                )}
               </AppCard>
             ) : null}
 
@@ -307,7 +295,7 @@ export default function HomeDashboardScreen() {
                     status: string;
                     progress: number;
                     estimatedBudget: number;
-                    spentAmount: number;
+                    spentAmount?: number;
                     color?: string;
                   }) => (
                     <AppCard
@@ -315,7 +303,14 @@ export default function HomeDashboardScreen() {
                       style={styles.sectionGridCard}
                       onPress={() => router.push(`/section/${sec._id}` as never)}
                     >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: 6,
+                        }}
+                      >
                         <View
                           style={{
                             width: 10,
@@ -339,9 +334,13 @@ export default function HomeDashboardScreen() {
                         {sec.name}
                       </TitleText>
                       <BodyText variant="caption" muted style={{ marginVertical: 4 }}>
-                        {formatCurrency(sec.spentAmount, currency)} / {formatCurrency(sec.estimatedBudget, currency)}
+                        {formatCurrency(sec.spentAmount ?? 0, currency)} /{' '}
+                        {formatCurrency(sec.estimatedBudget, currency)}
                       </BodyText>
-                      <ProgressBar progress={sec.progress} color={sec.color || theme.colors.primary} />
+                      <ProgressBar
+                        progress={sec.progress}
+                        color={sec.color || theme.colors.primary}
+                      />
                       <BodyText variant="caption" muted style={{ marginTop: 4 }}>
                         {sec.progress}% complete
                       </BodyText>
@@ -362,7 +361,9 @@ export default function HomeDashboardScreen() {
             </View>
             <AppCard style={{ marginBottom: 16 }}>
               {dash.recentActivities.length === 0 ? (
-                <BodyText muted>No daily work logged yet. Tap "+ Log work" to begin your site diary.</BodyText>
+                <BodyText muted>
+                  No daily work logged yet. Tap "+ Log work" to begin your site diary.
+                </BodyText>
               ) : (
                 dash.recentActivities.slice(0, 5).map(
                   (log: {
@@ -407,7 +408,7 @@ export default function HomeDashboardScreen() {
               />
             </AppCard>
 
-            {/* Latest Purchases & Recent Payments */}
+            {/* Latest Purchases */}
             <TitleText variant="sectionTitle" style={{ marginBottom: 10 }}>
               Latest Purchases
             </TitleText>
@@ -485,11 +486,7 @@ export default function HomeDashboardScreen() {
       {/* Floating Quick Action Button */}
       <Pressable
         onPress={() => setQuickActionsVisible(true)}
-        style={[
-          styles.fab,
-          { backgroundColor: theme.colors.primary },
-          theme.shadows.card,
-        ]}
+        style={[styles.fab, { backgroundColor: theme.colors.primary }, theme.shadows.card]}
       >
         <Plus size={24} color={theme.colors.onPrimary} />
       </Pressable>

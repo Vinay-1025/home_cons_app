@@ -20,7 +20,8 @@ import {
 } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
-import { useAuthStore } from '../../store/authStore';
+import { useAppSelector } from '../../store/hooks';
+import { syncAllProjectViews } from '../../store/mutationSync';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
@@ -42,7 +43,8 @@ export default function SectionDetailScreen() {
   const { sectionId } = useLocalSearchParams<{ sectionId: string }>();
   const { theme } = useTheme();
   const queryClient = useQueryClient();
-  const activeProjectId = useAuthStore((s) => s.activeProjectId);
+  const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
+  const revision = useAppSelector((s) => s.projectData.revision);
 
   const [activeTab, setActiveTab] = useState<SectionTab>('Overview');
   const [quickActionsVisible, setQuickActionsVisible] = useState(false);
@@ -52,7 +54,7 @@ export default function SectionDetailScreen() {
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
 
   const overviewQuery = useQuery({
-    queryKey: ['section-overview', activeProjectId, sectionId],
+    queryKey: ['section-overview', activeProjectId, sectionId, revision],
     enabled: Boolean(activeProjectId && sectionId),
     queryFn: async () => {
       const res = await apiClient.get(
@@ -63,7 +65,7 @@ export default function SectionDetailScreen() {
   });
 
   const tabsQuery = useQuery({
-    queryKey: ['section-tabs', activeProjectId, sectionId],
+    queryKey: ['section-tabs', activeProjectId, sectionId, revision],
     enabled: Boolean(activeProjectId && sectionId),
     queryFn: async () => {
       const res = await apiClient.get(
@@ -74,7 +76,7 @@ export default function SectionDetailScreen() {
   });
 
   const photosQuery = useQuery({
-    queryKey: ['section-photos', activeProjectId, sectionId],
+    queryKey: ['section-photos', activeProjectId, sectionId, revision],
     enabled: Boolean(activeProjectId && sectionId && activeTab === 'Photos'),
     queryFn: async () => {
       const res = await apiClient.get(
@@ -91,12 +93,9 @@ export default function SectionDetailScreen() {
         status: 'todo',
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNewTaskTitle('');
-      void queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      void queryClient.invalidateQueries({
-        queryKey: ['section-overview', activeProjectId, sectionId],
-      });
+      await syncAllProjectViews(activeProjectId);
     },
   });
 
@@ -107,12 +106,8 @@ export default function SectionDetailScreen() {
         { status: nextStatus }
       );
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      void queryClient.invalidateQueries({
-        queryKey: ['section-overview', activeProjectId, sectionId],
-      });
-      void queryClient.invalidateQueries({ queryKey: ['sections', activeProjectId] });
+    onSuccess: async () => {
+      await syncAllProjectViews(activeProjectId);
     },
   });
 
@@ -122,14 +117,10 @@ export default function SectionDetailScreen() {
         reason: reopenReason.trim() || 'Additional work required',
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setReopenModalOpen(false);
       setReopenReason('');
-      void queryClient.invalidateQueries({
-        queryKey: ['section-overview', activeProjectId, sectionId],
-      });
-      void queryClient.invalidateQueries({ queryKey: ['section-tabs', activeProjectId, sectionId] });
-      void queryClient.invalidateQueries({ queryKey: ['sections', activeProjectId] });
+      await syncAllProjectViews(activeProjectId);
     },
   });
 
