@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "BuildLedger",
+    "slug": "house-construction-manager",
+    "scheme": "buildledger",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Capture daily construction progress photos, receipts, and site condition evidence.",
+        "NSPhotoLibraryUsageDescription": "Attach site photos and supplier receipts from your photo library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow BuildLedger to access your photos for site evidence and receipts.",
+          "cameraPermission": "Allow BuildLedger to take construction site photos."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow BuildLedger to capture construction progress and receipt photos."
+        }
+      ],
+      "expo-document-picker",
+      "expo-sharing"
+    ],
+    "extra": {
+      "appEnv": "development"
+    }
+  }
+}
