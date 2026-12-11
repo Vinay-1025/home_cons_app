@@ -2,12 +2,14 @@ import { Redirect, Tabs } from 'expo-router';
 import { CalendarClock, FolderKanban, Home, Menu, Wallet } from 'lucide-react-native';
 import React from 'react';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoadingState } from '../../components/ui';
 import { useAppSelector } from '../../store/hooks';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export default function TabsLayout() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { isHydrated, isAuthenticated } = useAppSelector((s) => s.auth);
 
   if (!isHydrated) {
@@ -22,6 +24,8 @@ export default function TabsLayout() {
     return <Redirect href="/(auth)/login" />;
   }
 
+  const bottomPad = Math.max(8, insets.bottom);
+
   return (
     <Tabs
       screenOptions={{
@@ -32,8 +36,8 @@ export default function TabsLayout() {
           backgroundColor: theme.colors.card,
           borderTopColor: theme.colors.border,
           borderTopWidth: 1,
-          height: theme.dimensions.tabBarHeight,
-          paddingBottom: 8,
+          height: 58 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
         },
         tabBarLabelStyle: {

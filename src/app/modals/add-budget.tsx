@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import {
   DraftPhoto,
   OptionalPhotosField,
@@ -82,13 +81,12 @@ export default function AddBudgetModal() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Add Budget Allocation"
-        subtitle="Allocate budget by section or category"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Add Budget Allocation"
+      subtitle="Allocate budget by section or category"
+      onClose={() => router.back()}
+    >
+      <View>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -96,7 +94,7 @@ export default function AddBudgetModal() {
         <SubtitleText small style={{ marginBottom: 6 }}>
           Section (Optional)
         </SubtitleText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pressable
               onPress={() => setSectionId(null)}
@@ -179,8 +177,8 @@ export default function AddBudgetModal() {
           loading={submitMutation.isPending}
           onPress={handleSave}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 

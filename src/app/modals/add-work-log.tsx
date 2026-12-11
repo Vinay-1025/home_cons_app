@@ -3,8 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import { AppButton, BodyText, FormField, SubtitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
@@ -202,13 +201,12 @@ export default function AddWorkLogModal() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Add Daily Work Entry"
-        subtitle="Unlimited entries per date & section"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Add Daily Work Entry"
+      subtitle="Unlimited entries per date & section"
+      onClose={() => router.back()}
+    >
+      <View>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -216,7 +214,7 @@ export default function AddWorkLogModal() {
         <SubtitleText small style={{ marginBottom: 6 }}>
           Construction Section *
         </SubtitleText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(sectionsQuery.data ?? []).map((sec) => (
               <Pressable
@@ -360,7 +358,7 @@ export default function AddWorkLogModal() {
         </View>
 
         {photos.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 14 }}>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {photos.map((p, idx) => (
                 <View key={`${p.uri}-${idx}`} style={{ alignItems: 'center' }}>
@@ -377,8 +375,8 @@ export default function AddWorkLogModal() {
           loading={submitMutation.isPending}
           onPress={handleSave}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 

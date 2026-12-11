@@ -2,8 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import {
   DraftPhoto,
   OptionalPhotosField,
@@ -127,13 +126,12 @@ export default function AddAttendanceModal() {
   });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Worker Attendance"
-        subtitle="Auto-calculates wages with optional audited override"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Worker Attendance"
+      subtitle="Auto-calculates wages with optional audited override"
+      onClose={() => router.back()}
+    >
+      <View>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -176,7 +174,7 @@ export default function AddAttendanceModal() {
           </AppCard>
         ) : null}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(workersQuery.data ?? []).map((w) => (
               <Pressable
@@ -206,7 +204,7 @@ export default function AddAttendanceModal() {
         <SubtitleText small style={{ marginBottom: 6 }}>
           Section *
         </SubtitleText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(sectionsQuery.data ?? []).map((sec) => (
               <Pressable
@@ -315,8 +313,8 @@ export default function AddAttendanceModal() {
             attendanceMutation.mutate();
           }}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 

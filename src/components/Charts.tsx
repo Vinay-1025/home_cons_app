@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import Svg, { G, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { useTheme } from '../theme/ThemeProvider';
 import { BodyText, SubtitleText } from './ui';
 
@@ -15,7 +15,7 @@ export function SimpleBarChart({
   emptyLabel = 'Not enough data yet',
   primaryLabel = 'Primary',
   secondaryLabel,
-  height = 170,
+  height = 180,
 }: {
   data: BarChartDatum[];
   emptyLabel?: string;
@@ -33,28 +33,48 @@ export function SimpleBarChart({
     );
   }
 
+  const visibleData = data.slice(0, 6);
   const maxVal = Math.max(
     1,
-    ...data.map((d) => Math.max(d.value, d.secondaryValue ?? 0))
+    ...visibleData.map((d) => Math.max(d.value, d.secondaryValue ?? 0))
   );
 
   const chartWidth = 320;
-  const plotHeight = height - 34;
-  const slotWidth = chartWidth / data.length;
-  const hasSecondary = data.some((d) => typeof d.secondaryValue === 'number');
+  const topPad = 14;
+  const plotHeight = height - 36;
+  const slotWidth = chartWidth / visibleData.length;
+  const hasSecondary = visibleData.some((d) => typeof d.secondaryValue === 'number');
 
   return (
     <View>
       <Svg width="100%" height={height} viewBox={`0 0 ${chartWidth} ${height}`}>
-        {data.map((item, idx) => {
-          const xBase = idx * slotWidth + slotWidth * 0.18;
-          const barW = hasSecondary ? slotWidth * 0.28 : slotWidth * 0.62;
-          const h1 = Math.max(2, (item.value / maxVal) * (plotHeight - 16));
+        {[0.25, 0.5, 0.75, 1].map((frac) => {
+          const y = topPad + (plotHeight - topPad) * (1 - frac);
+          return (
+            <Line
+              key={frac}
+              x1={0}
+              y1={y}
+              x2={chartWidth}
+              y2={y}
+              stroke={theme.colors.border}
+              strokeWidth={0.7}
+              strokeDasharray="3,3"
+            />
+          );
+        })}
+
+        {visibleData.map((item, idx) => {
+          const barW = Math.min(24, hasSecondary ? slotWidth * 0.28 : slotWidth * 0.5);
+          const groupW = hasSecondary ? barW * 2 + 4 : barW;
+          const xBase = idx * slotWidth + (slotWidth - groupW) / 2;
+
+          const h1 = Math.max(3, (item.value / maxVal) * (plotHeight - topPad - 4));
           const y1 = plotHeight - h1;
 
           const h2 =
             hasSecondary && item.secondaryValue !== undefined
-              ? Math.max(2, (item.secondaryValue / maxVal) * (plotHeight - 16))
+              ? Math.max(3, (item.secondaryValue / maxVal) * (plotHeight - topPad - 4))
               : 0;
           const y2 = plotHeight - h2;
 
@@ -80,19 +100,19 @@ export function SimpleBarChart({
               ) : null}
               <SvgText
                 x={idx * slotWidth + slotWidth / 2}
-                y={height - 8}
+                y={height - 10}
                 fontSize={10}
                 fill={theme.colors.textSecondary}
                 textAnchor="middle"
               >
-                {item.label.slice(0, 8)}
+                {item.label.length > 7 ? `${item.label.slice(0, 6)}…` : item.label}
               </SvgText>
             </G>
           );
         })}
       </Svg>
 
-      <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: theme.colors.primary }} />
           <SubtitleText small>{primaryLabel}</SubtitleText>

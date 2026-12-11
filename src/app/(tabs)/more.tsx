@@ -85,25 +85,30 @@ export default function MoreHubScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <View style={styles.header}>
-        <View>
-          <TitleText variant="pageTitle">
-            {view === 'menu' ? 'More & Tools' : statusLabel(view)}
-          </TitleText>
-          <SubtitleText small>{user?.email}</SubtitleText>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <View style={styles.innerContainer}>
+        <View style={styles.header}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <TitleText variant="pageTitle">
+              {view === 'menu' ? 'More & Tools' : statusLabel(view)}
+            </TitleText>
+            <SubtitleText small numberOfLines={1}>
+              {user?.email}
+            </SubtitleText>
+          </View>
+          {view !== 'menu' ? (
+            <AppButton
+              title="Back"
+              variant="outline"
+              onPress={() => setView('menu')}
+              style={{ minHeight: 40, paddingHorizontal: 14 }}
+            />
+          ) : null}
         </View>
-        {view !== 'menu' ? (
-          <AppButton
-            title="Back"
-            variant="outline"
-            onPress={() => setView('menu')}
-            style={{ minHeight: 38, paddingHorizontal: 14 }}
-          />
-        ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.innerContainer}>
         {view === 'menu' ? (
           <View style={{ gap: 10 }}>
             {[
@@ -417,12 +422,18 @@ export default function MoreHubScreen() {
             />
           </View>
         )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  innerContainer: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

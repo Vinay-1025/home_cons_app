@@ -8,6 +8,7 @@ import {
   AppCard,
   BodyText,
   EmptyState,
+  HorizontalChipBar,
   LoadingState,
   ProgressBar,
   StatusBadge,
@@ -52,7 +53,8 @@ export default function SectionsStructureScreen() {
 
   const filteredSections = useMemo(() => {
     if (filter === 'archived') return reduxSections.filter((s) => s.isArchived);
-    if (filter === 'completed') return reduxSections.filter((s) => !s.isArchived && s.status === 'completed');
+    if (filter === 'completed')
+      return reduxSections.filter((s) => !s.isArchived && s.status === 'completed');
     return reduxSections.filter((s) => !s.isArchived);
   }, [reduxSections, filter]);
 
@@ -96,13 +98,18 @@ export default function SectionsStructureScreen() {
     );
   };
 
-  const renderSectionCard = (sec: SectionRecord, idx: number, isChild = false, siblingCount = 1) => (
+  const renderSectionCard = (
+    sec: SectionRecord,
+    idx: number,
+    isChild = false,
+    siblingCount = 1
+  ) => (
     <AppCard
       key={sec._id}
       style={[
         styles.card,
         isChild && {
-          marginLeft: 20,
+          marginLeft: 16,
           borderLeftWidth: 3,
           borderLeftColor: sec.color || theme.colors.accent,
         },
@@ -138,7 +145,7 @@ export default function SectionsStructureScreen() {
       </View>
 
       {sec.description ? (
-        <BodyText variant="caption" muted numberOfLines={2} style={{ marginTop: 4 }}>
+        <BodyText variant="caption" muted numberOfLines={2} style={{ marginTop: 6 }}>
           {sec.description}
         </BodyText>
       ) : null}
@@ -156,93 +163,88 @@ export default function SectionsStructureScreen() {
       </View>
 
       <View style={styles.cardFooter}>
-        <BodyText variant="caption" muted>
+        <BodyText variant="caption" muted style={{ flex: 1 }} numberOfLines={1}>
           {sec.startDate ? `Start: ${formatShortDate(sec.startDate)}` : 'Flexible schedule'}
         </BodyText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           {!isChild && filter === 'active' && siblingCount > 1 ? (
             <>
               <Pressable
+                hitSlop={6}
                 onPress={(e) => {
                   e.stopPropagation();
                   void moveSection(idx, -1);
                 }}
                 style={styles.smallIconBtn}
               >
-                <ArrowUp size={15} color={theme.colors.textSecondary} />
+                <ArrowUp size={16} color={theme.colors.textSecondary} />
               </Pressable>
               <Pressable
+                hitSlop={6}
                 onPress={(e) => {
                   e.stopPropagation();
                   void moveSection(idx, 1);
                 }}
                 style={styles.smallIconBtn}
               >
-                <ArrowDown size={15} color={theme.colors.textSecondary} />
+                <ArrowDown size={16} color={theme.colors.textSecondary} />
               </Pressable>
             </>
           ) : null}
           {!sec.isArchived ? (
             <Pressable
+              hitSlop={6}
               onPress={(e) => {
                 e.stopPropagation();
                 confirmArchive(sec);
               }}
               style={styles.smallIconBtn}
             >
-              <Archive size={15} color={theme.colors.textSecondary} />
+              <Archive size={16} color={theme.colors.textSecondary} />
             </Pressable>
           ) : (
-            <RotateCcw size={15} color={theme.colors.accent} />
+            <View style={styles.smallIconBtn}>
+              <RotateCcw size={16} color={theme.colors.accent} />
+            </View>
           )}
-          <ChevronRight size={16} color={theme.colors.textSecondary} />
+          <ChevronRight size={18} color={theme.colors.textSecondary} />
         </View>
       </View>
     </AppCard>
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <View style={styles.header}>
-        <View>
-          <TitleText variant="pageTitle">Construction Structure</TitleText>
-          <SubtitleText small>User-defined sections & sub-phases</SubtitleText>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <View style={styles.innerContainer}>
+        <View style={styles.header}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <TitleText variant="pageTitle" numberOfLines={1}>
+              Construction Structure
+            </TitleText>
+            <SubtitleText small numberOfLines={1}>
+              User-defined sections & sub-phases
+            </SubtitleText>
+          </View>
+          <AppButton
+            title="+ Section"
+            onPress={() => router.push('/modals/create-section' as never)}
+            style={{ minHeight: 40, paddingHorizontal: 14 }}
+          />
         </View>
-        <AppButton
-          title="+ Section"
-          onPress={() => router.push('/modals/create-section' as never)}
-          style={{ minHeight: 40, paddingHorizontal: 14 }}
-        />
-      </View>
 
-      <View style={styles.filterRow}>
-        {(['active', 'completed', 'archived'] as const).map((tab) => {
-          const active = filter === tab;
-          return (
-            <Pressable
-              key={tab}
-              onPress={() => setFilter(tab)}
-              style={[
-                styles.filterPill,
-                {
-                  backgroundColor: active ? theme.colors.primary : theme.colors.secondaryBackground,
-                  borderColor: active ? theme.colors.primary : theme.colors.border,
-                },
-              ]}
-            >
-              <SubtitleText
-                small
-                style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary }}
-              >
-                {statusLabel(tab)}
-              </SubtitleText>
-            </Pressable>
-          );
-        })}
+        <View style={{ paddingHorizontal: 16 }}>
+          <HorizontalChipBar
+            options={['active', 'completed', 'archived'] as const}
+            selected={filter}
+            onSelect={setFilter}
+            renderLabel={statusLabel}
+          />
+        </View>
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -251,60 +253,55 @@ export default function SectionsStructureScreen() {
           />
         }
       >
-        {!activeProjectId ? (
-          <EmptyState
-            title="No active project"
-            description="Create a house project from Home first."
-          />
-        ) : refreshing && filteredSections.length === 0 ? (
-          <LoadingState label="Loading construction structure..." />
-        ) : filteredSections.length === 0 ? (
-          <EmptyState
-            title="No sections found"
-            description="Add custom sections like Basement, Ground Floor, Columns, Electrical, or Painting."
-            actionTitle="Create Section"
-            onAction={() => router.push('/modals/create-section' as never)}
-          />
-        ) : (
-          <View style={{ gap: 10 }}>
-            {topLevel.map((sec, idx) => (
-              <React.Fragment key={sec._id}>
-                {renderSectionCard(sec, idx, false, topLevel.length)}
-                {childrenOf(sec._id).map((child, cIdx) =>
-                  renderSectionCard(child, cIdx, true, childrenOf(sec._id).length)
-                )}
-              </React.Fragment>
-            ))}
-          </View>
-        )}
+        <View style={styles.innerContainer}>
+          {!activeProjectId ? (
+            <EmptyState
+              title="No active project"
+              description="Create a house project from Home first."
+            />
+          ) : refreshing && filteredSections.length === 0 ? (
+            <LoadingState label="Loading construction structure..." />
+          ) : filteredSections.length === 0 ? (
+            <EmptyState
+              title="No sections found"
+              description="Add custom sections like Basement, Ground Floor, Columns, Electrical, or Painting."
+              actionTitle="Create Section"
+              onAction={() => router.push('/modals/create-section' as never)}
+            />
+          ) : (
+            <View style={{ gap: 10 }}>
+              {topLevel.map((sec, idx) => (
+                <React.Fragment key={sec._id}>
+                  {renderSectionCard(sec, idx, false, topLevel.length)}
+                  {childrenOf(sec._id).map((child, cIdx) =>
+                    renderSectionCard(child, cIdx, true, childrenOf(sec._id).length)
+                  )}
+                </React.Fragment>
+              ))}
+            </View>
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  innerContainer: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 8,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
-    marginBottom: 10,
-  },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
+    paddingBottom: 10,
   },
   scroll: {
-    padding: 16,
+    paddingHorizontal: 16,
     paddingBottom: 40,
   },
   card: {
@@ -323,6 +320,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   smallIconBtn: {
-    padding: 6,
+    minWidth: 34,
+    minHeight: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

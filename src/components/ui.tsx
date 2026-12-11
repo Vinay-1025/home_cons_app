@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleProp,
   StyleSheet,
   Text,
@@ -46,6 +47,75 @@ export function AppCard({
     );
   }
   return <View style={cardStyle}>{children}</View>;
+}
+
+/**
+ * Guarantees symmetrical 2-column alignment on every mobile screen width.
+ */
+export function TwoColGrid({ children }: { children: React.ReactNode }) {
+  const items = React.Children.toArray(children);
+  return (
+    <View style={styles.twoColRow}>
+      {items.map((child, idx) => (
+        <View key={idx} style={styles.twoColCell}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function HorizontalChipBar<T extends string>({
+  options,
+  selected,
+  onSelect,
+  renderLabel,
+  accentColor,
+}: {
+  options: readonly T[];
+  selected: T;
+  onSelect: (value: T) => void;
+  renderLabel?: (value: T) => string;
+  accentColor?: string;
+}) {
+  const { theme } = useTheme();
+  const activeBg = accentColor || theme.colors.primary;
+  return (
+    <View style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipBarContent}
+      >
+        {options.map((opt) => {
+          const active = opt === selected;
+          const label = renderLabel ? renderLabel(opt) : opt;
+          return (
+            <Pressable
+              key={opt}
+              onPress={() => onSelect(opt)}
+              style={[
+                styles.chipItem,
+                {
+                  backgroundColor: active ? activeBg : theme.colors.secondaryBackground,
+                  borderColor: active ? activeBg : theme.colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  theme.typography.subtitleSmall,
+                  { color: active ? theme.colors.onPrimary : theme.colors.textSecondary },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
 }
 
 export function TitleText({
@@ -152,6 +222,8 @@ export function AppButton({
       ? theme.colors.accent
       : variant === 'danger'
       ? theme.colors.error
+      : variant === 'outline'
+      ? theme.colors.card
       : 'transparent';
 
   const borderColor =
@@ -171,6 +243,7 @@ export function AppButton({
       testID={testID}
       disabled={disabled || loading}
       onPress={onPress}
+      hitSlop={4}
       style={({ pressed }) => [
         {
           minHeight: theme.dimensions.buttonHeight,
@@ -189,7 +262,12 @@ export function AppButton({
       {loading ? (
         <ActivityIndicator color={textColor} />
       ) : (
-        <Text style={[theme.typography.subtitle, { color: textColor }]}>{title}</Text>
+        <Text
+          numberOfLines={1}
+          style={[theme.typography.subtitle, { color: textColor, textAlign: 'center' }]}
+        >
+          {title}
+        </Text>
       )}
     </Pressable>
   );
@@ -221,7 +299,9 @@ export function StatusBadge({
         alignSelf: 'flex-start',
       }}
     >
-      <Text style={[theme.typography.subtitleSmall, { color: map.fg }]}>{label}</Text>
+      <Text numberOfLines={1} style={[theme.typography.subtitleSmall, { color: map.fg }]}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -321,7 +401,9 @@ export function EmptyState({
       <BodyText muted style={{ textAlign: 'center', marginBottom: actionTitle ? theme.spacing.md : 0 }}>
         {description}
       </BodyText>
-      {actionTitle && onAction ? <AppButton title={actionTitle} onPress={onAction} /> : null}
+      {actionTitle && onAction ? (
+        <AppButton title={actionTitle} onPress={onAction} style={{ minWidth: 180 }} />
+      ) : null}
     </AppCard>
   );
 }
@@ -358,5 +440,29 @@ const styles = StyleSheet.create({
     padding: 32,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: -5,
+    marginBottom: 4,
+  },
+  twoColCell: {
+    width: '50%',
+    paddingHorizontal: 5,
+    marginBottom: 10,
+  },
+  chipBarContent: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  chipItem: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

@@ -3,18 +3,20 @@ import { router } from 'expo-router';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SimpleBarChart } from '../../components/Charts';
 import {
   AppCard,
   BodyText,
   EmptyState,
   ErrorState,
+  HorizontalChipBar,
   LoadingState,
   ProgressBar,
   StatusBadge,
   SubtitleText,
   TitleText,
+  TwoColGrid,
 } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
@@ -23,9 +25,11 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { formatCurrency, formatShortDate, statusLabel } from '../../utils/format';
 
 type InsightMode = 'grid' | 'timeline' | 'calendar' | 'analytics';
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export default function ProjectInsightsScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const activeProjectId = useAppSelector((s) => s.auth.activeProjectId);
   const revision = useAppSelector((s) => s.projectData.revision);
 
@@ -104,11 +108,12 @@ export default function ProjectInsightsScreen() {
     },
   });
 
-  const calendarGridDays = useMemo(() => {
+  const { leadingBlanks, calendarDays } = useMemo(() => {
     const [yr, mo] = currentMonthStr.split('-').map(Number);
+    const firstDow = new Date(yr, mo - 1, 1).getDay();
     const totalDays = new Date(yr, mo, 0).getDate();
     const map = new Map((calendarQuery.data ?? []).map((d) => [d.date, d]));
-    return Array.from({ length: totalDays }, (_, i) => {
+    const days = Array.from({ length: totalDays }, (_, i) => {
       const day = String(i + 1).padStart(2, '0');
       const dateStr = `${currentMonthStr}-${day}`;
       return (
@@ -124,173 +129,146 @@ export default function ProjectInsightsScreen() {
         }
       );
     });
+    return { leadingBlanks: Array.from({ length: firstDow }, (_, i) => i), calendarDays: days };
   }, [currentMonthStr, calendarQuery.data]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <View style={styles.header}>
-        <TitleText variant="pageTitle">Project Insights</TitleText>
-        <SubtitleText small>Grid, timeline, calendar & live analytics</SubtitleText>
-      </View>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <View style={styles.innerContainer}>
+        <View style={styles.header}>
+          <TitleText variant="pageTitle">Project Insights</TitleText>
+          <SubtitleText small>Grid, timeline, calendar & live analytics</SubtitleText>
+        </View>
 
-      {/* View Switcher */}
-      <View style={styles.switcherRow}>
-        {(['grid', 'timeline', 'calendar', 'analytics'] as const).map((m) => {
-          const active = mode === m;
-          return (
-            <Pressable
-              key={m}
-              onPress={() => setMode(m)}
-              style={[
-                styles.switchBtn,
-                {
-                  backgroundColor: active ? theme.colors.primary : theme.colors.secondaryBackground,
-                  borderColor: active ? theme.colors.primary : theme.colors.border,
-                },
-              ]}
-            >
-              <SubtitleText
-                small
-                style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary }}
+        <View style={styles.switcherRow}>
+          {(['grid', 'timeline', 'calendar', 'analytics'] as const).map((m) => {
+            const active = mode === m;
+            return (
+              <Pressable
+                key={m}
+                onPress={() => setMode(m)}
+                style={[
+                  styles.switchBtn,
+                  {
+                    backgroundColor: active
+                      ? theme.colors.primary
+                      : theme.colors.secondaryBackground,
+                    borderColor: active ? theme.colors.primary : theme.colors.border,
+                  },
+                ]}
               >
-                {statusLabel(m)}
-              </SubtitleText>
-            </Pressable>
-          );
-        })}
+                <SubtitleText
+                  small
+                  numberOfLines={1}
+                  style={{ color: active ? theme.colors.onPrimary : theme.colors.textSecondary }}
+                >
+                  {statusLabel(m)}
+                </SubtitleText>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {!activeProjectId ? (
-          <EmptyState
-            title="No active project"
-            description="Create or select a house project from Home."
-          />
-        ) : mode === 'grid' ? (
-          <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {(['all', 'not_started', 'in_progress', 'completed'] as const).map((st) => (
-                  <Pressable
-                    key={st}
-                    onPress={() => setGridStatusFilter(st)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor:
-                          gridStatusFilter === st
-                            ? theme.colors.accent
-                            : theme.colors.secondaryBackground,
-                      },
-                    ]}
-                  >
-                    <BodyText
-                      variant="caption"
-                      style={{
-                        color:
-                          gridStatusFilter === st
-                            ? theme.colors.onPrimary
-                            : theme.colors.textSecondary,
-                      }}
-                    >
-                      {statusLabel(st)}
-                    </BodyText>
-                  </Pressable>
-                ))}
-                {(['order', 'progress', 'budget', 'spent'] as const).map((s) => (
-                  <Pressable
-                    key={`sort-${s}`}
-                    onPress={() => setGridSortBy(s)}
-                    style={[
-                      styles.chip,
-                      {
-                        borderWidth: 1,
-                        borderColor:
-                          gridSortBy === s ? theme.colors.primary : theme.colors.border,
-                      },
-                    ]}
-                  >
-                    <BodyText variant="caption">Sort: {statusLabel(s)}</BodyText>
-                  </Pressable>
-                ))}
-              </View>
-            </ScrollView>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={styles.innerContainer}>
+          {!activeProjectId ? (
+            <EmptyState
+              title="No active project"
+              description="Create or select a house project from Home."
+            />
+          ) : mode === 'grid' ? (
+            <>
+              <HorizontalChipBar
+                options={['all', 'not_started', 'in_progress', 'completed'] as const}
+                selected={gridStatusFilter}
+                onSelect={setGridStatusFilter}
+                renderLabel={statusLabel}
+                accentColor={theme.colors.accent}
+              />
+              <HorizontalChipBar
+                options={['order', 'progress', 'budget', 'spent'] as const}
+                selected={gridSortBy}
+                onSelect={setGridSortBy}
+                renderLabel={(s) => `Sort: ${statusLabel(s)}`}
+              />
 
-            {gridQuery.isLoading ? (
-              <LoadingState />
-            ) : gridQuery.isError ? (
-              <ErrorState
-                message={extractApiError(gridQuery.error)}
-                onRetry={() => void gridQuery.refetch()}
-              />
-            ) : (gridQuery.data?.length ?? 0) === 0 ? (
-              <EmptyState
-                title="No sections to display"
-                description="Create construction sections to inspect them here."
-              />
-            ) : (
-              <View style={{ gap: 10 }}>
-                {gridQuery.data.map(
-                  (sec: {
-                    _id: string;
-                    name: string;
-                    status: string;
-                    progress: number;
-                    estimatedBudget: number;
-                    spentAmount: number;
-                    startDate?: string;
-                    expectedCompletionDate?: string;
-                    color?: string;
-                  }) => (
-                    <AppCard
-                      key={sec._id}
-                      onPress={() => router.push(`/section/${sec._id}` as never)}
-                    >
-                      <View style={styles.rowBetween}>
-                        <TitleText variant="cardTitle">{sec.name}</TitleText>
-                        <StatusBadge
-                          label={statusLabel(sec.status)}
-                          tone={
-                            sec.status === 'completed'
-                              ? 'success'
-                              : sec.status === 'in_progress'
-                              ? 'info'
-                              : 'neutral'
-                          }
-                        />
-                      </View>
-                      <View style={{ marginVertical: 8 }}>
-                        <ProgressBar
-                          progress={sec.progress}
-                          color={sec.color || theme.colors.primary}
-                        />
-                      </View>
-                      <View style={styles.rowBetween}>
-                        <BodyText variant="caption" muted>
-                          Budget: {formatCurrency(sec.estimatedBudget)}
+              {gridQuery.isLoading ? (
+                <LoadingState />
+              ) : gridQuery.isError ? (
+                <ErrorState
+                  message={extractApiError(gridQuery.error)}
+                  onRetry={() => void gridQuery.refetch()}
+                />
+              ) : (gridQuery.data?.length ?? 0) === 0 ? (
+                <EmptyState
+                  title="No sections to display"
+                  description="Create construction sections to inspect them here."
+                />
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {gridQuery.data.map(
+                    (sec: {
+                      _id: string;
+                      name: string;
+                      status: string;
+                      progress: number;
+                      estimatedBudget: number;
+                      spentAmount: number;
+                      startDate?: string;
+                      expectedCompletionDate?: string;
+                      color?: string;
+                    }) => (
+                      <AppCard
+                        key={sec._id}
+                        onPress={() => router.push(`/section/${sec._id}` as never)}
+                      >
+                        <View style={styles.rowBetween}>
+                          <TitleText variant="cardTitle" style={{ flex: 1 }} numberOfLines={1}>
+                            {sec.name}
+                          </TitleText>
+                          <StatusBadge
+                            label={statusLabel(sec.status)}
+                            tone={
+                              sec.status === 'completed'
+                                ? 'success'
+                                : sec.status === 'in_progress'
+                                ? 'info'
+                                : 'neutral'
+                            }
+                          />
+                        </View>
+                        <View style={{ marginVertical: 8 }}>
+                          <ProgressBar
+                            progress={sec.progress}
+                            color={sec.color || theme.colors.primary}
+                          />
+                        </View>
+                        <View style={styles.rowBetween}>
+                          <BodyText variant="caption" muted>
+                            Budget: {formatCurrency(sec.estimatedBudget)}
+                          </BodyText>
+                          <BodyText variant="caption" muted>
+                            Spent: {formatCurrency(sec.spentAmount)}
+                          </BodyText>
+                          <BodyText variant="caption" muted>
+                            {sec.progress}%
+                          </BodyText>
+                        </View>
+                        <BodyText variant="caption" muted style={{ marginTop: 4 }}>
+                          Start: {formatShortDate(sec.startDate)} • Target:{' '}
+                          {formatShortDate(sec.expectedCompletionDate)}
                         </BodyText>
-                        <BodyText variant="caption" muted>
-                          Spent: {formatCurrency(sec.spentAmount)}
-                        </BodyText>
-                        <BodyText variant="caption" muted>
-                          {sec.progress}%
-                        </BodyText>
-                      </View>
-                      <BodyText variant="caption" muted style={{ marginTop: 4 }}>
-                        Start: {formatShortDate(sec.startDate)} • Target:{' '}
-                        {formatShortDate(sec.expectedCompletionDate)}
-                      </BodyText>
-                    </AppCard>
-                  )
-                )}
-              </View>
-            )}
-          </>
-        ) : mode === 'timeline' ? (
-          <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {[
+                      </AppCard>
+                    )
+                  )}
+                </View>
+              )}
+            </>
+          ) : mode === 'timeline' ? (
+            <>
+              <HorizontalChipBar
+                options={[
                   'all',
                   'daily_activity',
                   'work_stoppage',
@@ -298,110 +276,93 @@ export default function ProjectInsightsScreen() {
                   'labour_activity',
                   'milestone',
                   'completion',
-                ].map((ev) => (
-                  <Pressable
-                    key={ev}
-                    onPress={() => setTimelineEventFilter(ev)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor:
-                          timelineEventFilter === ev
-                            ? theme.colors.primary
-                            : theme.colors.secondaryBackground,
-                      },
-                    ]}
-                  >
-                    <BodyText
-                      variant="caption"
-                      style={{
-                        color:
-                          timelineEventFilter === ev
-                            ? theme.colors.onPrimary
-                            : theme.colors.textSecondary,
-                      }}
-                    >
-                      {statusLabel(ev)}
-                    </BodyText>
-                  </Pressable>
-                ))}
-              </View>
-            </ScrollView>
+                ]}
+                selected={timelineEventFilter}
+                onSelect={setTimelineEventFilter}
+                renderLabel={statusLabel}
+              />
 
-            {timelineQuery.isLoading ? (
-              <LoadingState />
-            ) : timelineQuery.isError ? (
-              <ErrorState
-                message={extractApiError(timelineQuery.error)}
-                onRetry={() => void timelineQuery.refetch()}
-              />
-            ) : (timelineQuery.data?.length ?? 0) === 0 ? (
-              <EmptyState
-                title="No timeline events yet"
-                description="Daily logs, material deliveries, stoppages, and completions will appear chronologically here."
-              />
-            ) : (
-              <View style={{ gap: 10 }}>
-                {timelineQuery.data.map(
-                  (ev: {
-                    id: string;
-                    eventType: string;
-                    date: string;
-                    title: string;
-                    subtitle?: string;
-                    sectionName?: string;
-                    amount?: number;
-                  }) => (
-                    <AppCard key={ev.id}>
-                      <View style={styles.rowBetween}>
-                        <StatusBadge
-                          label={statusLabel(ev.eventType)}
-                          tone={
-                            ev.eventType === 'work_stoppage'
-                              ? 'warning'
-                              : ev.eventType === 'completion'
-                              ? 'success'
-                              : 'info'
-                          }
-                        />
-                        <BodyText variant="caption" muted>
-                          {formatShortDate(ev.date)}
-                        </BodyText>
-                      </View>
-                      <TitleText variant="cardTitle" style={{ marginTop: 6 }}>
-                        {ev.title}
-                      </TitleText>
-                      {ev.subtitle ? (
-                        <BodyText variant="caption" muted style={{ marginTop: 2 }}>
-                          {ev.subtitle}
-                        </BodyText>
-                      ) : null}
-                      <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                        <BodyText variant="caption" muted>
-                          {ev.sectionName || 'Project'}
-                        </BodyText>
-                        {typeof ev.amount === 'number' ? (
-                          <BodyText variant="numericBody">{formatCurrency(ev.amount)}</BodyText>
+              {timelineQuery.isLoading ? (
+                <LoadingState />
+              ) : timelineQuery.isError ? (
+                <ErrorState
+                  message={extractApiError(timelineQuery.error)}
+                  onRetry={() => void timelineQuery.refetch()}
+                />
+              ) : (timelineQuery.data?.length ?? 0) === 0 ? (
+                <EmptyState
+                  title="No timeline events yet"
+                  description="Daily logs, material deliveries, stoppages, and completions will appear chronologically here."
+                />
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {timelineQuery.data.map(
+                    (ev: {
+                      id: string;
+                      eventType: string;
+                      date: string;
+                      title: string;
+                      subtitle?: string;
+                      sectionName?: string;
+                      amount?: number;
+                    }) => (
+                      <AppCard key={ev.id}>
+                        <View style={styles.rowBetween}>
+                          <StatusBadge
+                            label={statusLabel(ev.eventType)}
+                            tone={
+                              ev.eventType === 'work_stoppage'
+                                ? 'warning'
+                                : ev.eventType === 'completion'
+                                ? 'success'
+                                : 'info'
+                            }
+                          />
+                          <BodyText variant="caption" muted>
+                            {formatShortDate(ev.date)}
+                          </BodyText>
+                        </View>
+                        <TitleText variant="cardTitle" style={{ marginTop: 6 }}>
+                          {ev.title}
+                        </TitleText>
+                        {ev.subtitle ? (
+                          <BodyText variant="caption" muted style={{ marginTop: 2 }}>
+                            {ev.subtitle}
+                          </BodyText>
                         ) : null}
-                      </View>
-                    </AppCard>
-                  )
-                )}
-              </View>
-            )}
-          </>
-        ) : mode === 'calendar' ? (
-          <>
+                        <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                          <BodyText variant="caption" muted>
+                            {ev.sectionName || 'Project'}
+                          </BodyText>
+                          {typeof ev.amount === 'number' ? (
+                            <BodyText variant="numericBody">{formatCurrency(ev.amount)}</BodyText>
+                          ) : null}
+                        </View>
+                      </AppCard>
+                    )
+                  )}
+                </View>
+              )}
+            </>
+          ) : mode === 'calendar' ? (
             <AppCard style={{ marginBottom: 12 }}>
               <View style={styles.rowBetween}>
-                <Pressable onPress={() => setMonthOffset((m) => m - 1)} style={{ padding: 8 }}>
+                <Pressable
+                  onPress={() => setMonthOffset((m) => m - 1)}
+                  hitSlop={8}
+                  style={styles.calNavBtn}
+                >
                   <ChevronLeft size={20} color={theme.colors.textPrimary} />
                 </Pressable>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <CalendarDays size={18} color={theme.colors.primary} />
                   <TitleText variant="cardTitle">{currentMonthStr}</TitleText>
                 </View>
-                <Pressable onPress={() => setMonthOffset((m) => m + 1)} style={{ padding: 8 }}>
+                <Pressable
+                  onPress={() => setMonthOffset((m) => m + 1)}
+                  hitSlop={8}
+                  style={styles.calNavBtn}
+                >
                   <ChevronRight size={20} color={theme.colors.textPrimary} />
                 </Pressable>
               </View>
@@ -421,12 +382,26 @@ export default function ProjectInsightsScreen() {
                 </View>
               </View>
 
+              {/* 7-column weekday header */}
+              <View style={styles.calRowGrid}>
+                {WEEKDAYS.map((wd) => (
+                  <View key={wd} style={styles.calCellOuter}>
+                    <BodyText variant="caption" muted style={{ textAlign: 'center' }}>
+                      {wd}
+                    </BodyText>
+                  </View>
+                ))}
+              </View>
+
               {calendarQuery.isLoading ? (
                 <LoadingState />
               ) : (
-                <View style={styles.calGrid}>
-                  {calendarGridDays.map((d) => {
-                    const dayNum = d.date.slice(8);
+                <View style={styles.calRowGrid}>
+                  {leadingBlanks.map((b) => (
+                    <View key={`blank-${b}`} style={styles.calCellOuter} />
+                  ))}
+                  {calendarDays.map((d) => {
+                    const dayNum = Number(d.date.slice(8));
                     const dotColor =
                       d.dayStatus === 'working'
                         ? theme.colors.success
@@ -436,148 +411,153 @@ export default function ProjectInsightsScreen() {
                         ? theme.colors.error
                         : 'transparent';
                     return (
-                      <Pressable
-                        key={d.date}
-                        onPress={() => setSelectedDate(d.date)}
-                        style={[
-                          styles.calCell,
-                          {
-                            backgroundColor: theme.colors.secondaryBackground,
-                            borderColor:
-                              selectedDate === d.date ? theme.colors.primary : theme.colors.border,
-                          },
-                        ]}
-                      >
-                        <BodyText variant="bodyStrong">{dayNum}</BodyText>
-                        <View style={[styles.dot, { backgroundColor: dotColor, marginTop: 4 }]} />
-                        {d.purchaseCount + d.paymentCount > 0 ? (
-                          <BodyText variant="caption" style={{ fontSize: 9, color: theme.colors.primary }}>
-                            ₹
-                          </BodyText>
-                        ) : null}
-                      </Pressable>
+                      <View key={d.date} style={styles.calCellOuter}>
+                        <Pressable
+                          onPress={() => setSelectedDate(d.date)}
+                          style={[
+                            styles.calCellInner,
+                            {
+                              backgroundColor: theme.colors.secondaryBackground,
+                              borderColor:
+                                selectedDate === d.date ? theme.colors.primary : theme.colors.border,
+                            },
+                          ]}
+                        >
+                          <BodyText variant="bodyMedium">{dayNum}</BodyText>
+                          <View style={[styles.dot, { backgroundColor: dotColor, marginTop: 3 }]} />
+                          {d.purchaseCount + d.paymentCount > 0 ? (
+                            <BodyText
+                              variant="caption"
+                              style={{ fontSize: 9, color: theme.colors.primary, lineHeight: 11 }}
+                            >
+                              ₹
+                            </BodyText>
+                          ) : null}
+                        </Pressable>
+                      </View>
                     );
                   })}
                 </View>
               )}
             </AppCard>
-          </>
-        ) : analyticsQuery.isLoading ? (
-          <LoadingState label="Computing project analytics..." />
-        ) : analyticsQuery.isError ? (
-          <ErrorState
-            message={extractApiError(analyticsQuery.error)}
-            onRetry={() => void analyticsQuery.refetch()}
-          />
-        ) : analyticsQuery.data ? (
-          <View style={{ gap: 12 }}>
-            <View style={styles.statsRow}>
-              <AppCard style={{ flex: 1 }}>
-                <SubtitleText small>Project Progress</SubtitleText>
-                <TitleText variant="metricValue" style={{ color: theme.colors.primary }}>
-                  {analyticsQuery.data.totalProjectProgress}%
+          ) : analyticsQuery.isLoading ? (
+            <LoadingState label="Computing project analytics..." />
+          ) : analyticsQuery.isError ? (
+            <ErrorState
+              message={extractApiError(analyticsQuery.error)}
+              onRetry={() => void analyticsQuery.refetch()}
+            />
+          ) : analyticsQuery.data ? (
+            <View style={{ gap: 12 }}>
+              <TwoColGrid>
+                <AppCard style={{ minHeight: 100, justifyContent: 'space-between' }}>
+                  <SubtitleText small>Project Progress</SubtitleText>
+                  <TitleText variant="metricValue" style={{ color: theme.colors.primary }}>
+                    {analyticsQuery.data.totalProjectProgress}%
+                  </TitleText>
+                  <BodyText variant="caption" muted>
+                    Work: {analyticsQuery.data.workingDaysCount}d • Stop:{' '}
+                    {analyticsQuery.data.stoppedDaysCount}d
+                  </BodyText>
+                </AppCard>
+                <AppCard style={{ minHeight: 100, justifyContent: 'space-between' }}>
+                  <SubtitleText small>Cost / Sq. Ft.</SubtitleText>
+                  <TitleText variant="metricValue" numberOfLines={1}>
+                    {analyticsQuery.data.costPerSqFt !== null
+                      ? formatCurrency(analyticsQuery.data.costPerSqFt)
+                      : 'Set area'}
+                  </TitleText>
+                  <BodyText variant="caption" muted numberOfLines={1}>
+                    Var: {formatCurrency(analyticsQuery.data.financialSummary.remainingBudget)}
+                  </BodyText>
+                </AppCard>
+              </TwoColGrid>
+
+              <AppCard>
+                <TitleText variant="cardTitle" style={{ marginBottom: 10 }}>
+                  Section Budget vs Spent
                 </TitleText>
-                <BodyText variant="caption" muted>
-                  Working: {analyticsQuery.data.workingDaysCount}d • Stopped:{' '}
-                  {analyticsQuery.data.stoppedDaysCount}d
-                </BodyText>
+                <SimpleBarChart
+                  data={analyticsQuery.data.sectionProgress.map(
+                    (s: { name: string; estimatedBudget: number; spentAmount: number }) => ({
+                      label: s.name,
+                      value: s.spentAmount,
+                      secondaryValue: s.estimatedBudget,
+                    })
+                  )}
+                  primaryLabel="Spent"
+                  secondaryLabel="Budget"
+                  emptyLabel="Add sections with budgets to compare expenditure"
+                />
               </AppCard>
-              <AppCard style={{ flex: 1 }}>
-                <SubtitleText small>Cost / Sq. Ft.</SubtitleText>
-                <TitleText variant="metricValue">
-                  {analyticsQuery.data.costPerSqFt !== null
-                    ? formatCurrency(analyticsQuery.data.costPerSqFt)
-                    : 'Set area'}
+
+              <AppCard>
+                <TitleText variant="cardTitle" style={{ marginBottom: 10 }}>
+                  Monthly Spending Trend
                 </TitleText>
-                <BodyText variant="caption" muted>
-                  Variance: {formatCurrency(analyticsQuery.data.financialSummary.remainingBudget)}
-                </BodyText>
+                <SimpleBarChart
+                  data={analyticsQuery.data.monthlySpending.map(
+                    (m: { month: string; expenses: number; payments: number }) => ({
+                      label: m.month,
+                      value: m.expenses,
+                      secondaryValue: m.payments,
+                    })
+                  )}
+                  primaryLabel="Expenses"
+                  secondaryLabel="Cash Paid"
+                  emptyLabel="No monthly transactions recorded yet"
+                />
+              </AppCard>
+
+              <AppCard>
+                <TitleText variant="cardTitle" style={{ marginBottom: 10 }}>
+                  Material vs Labour Cost Trends
+                </TitleText>
+                <SimpleBarChart
+                  data={analyticsQuery.data.materialCostTrends.map(
+                    (m: { month: string; cost: number }) => {
+                      const lab = analyticsQuery.data.labourCostTrends.find(
+                        (l: { month: string }) => l.month === m.month
+                      );
+                      return {
+                        label: m.month,
+                        value: m.cost,
+                        secondaryValue: lab?.cost ?? 0,
+                      };
+                    }
+                  )}
+                  primaryLabel="Materials"
+                  secondaryLabel="Labour"
+                  emptyLabel="Record material purchases and worker attendance to view trends"
+                />
+              </AppCard>
+
+              <AppCard>
+                <TitleText variant="cardTitle" style={{ marginBottom: 8 }}>
+                  Upcoming Deadlines
+                </TitleText>
+                {analyticsQuery.data.upcomingDeadlines.length === 0 ? (
+                  <BodyText muted>No upcoming deadlines scheduled.</BodyText>
+                ) : (
+                  analyticsQuery.data.upcomingDeadlines.map(
+                    (d: { id: string; title: string; targetDate: string }) => (
+                      <View key={d.id} style={[styles.rowBetween, { paddingVertical: 6 }]}>
+                        <BodyText style={{ flex: 1, paddingRight: 8 }} numberOfLines={1}>
+                          {d.title}
+                        </BodyText>
+                        <BodyText variant="caption" muted>
+                          {formatShortDate(d.targetDate)}
+                        </BodyText>
+                      </View>
+                    )
+                  )
+                )}
               </AppCard>
             </View>
-
-            <AppCard>
-              <TitleText variant="cardTitle" style={{ marginBottom: 10 }}>
-                Section Budget vs Spent
-              </TitleText>
-              <SimpleBarChart
-                data={analyticsQuery.data.sectionProgress.map(
-                  (s: { name: string; estimatedBudget: number; spentAmount: number }) => ({
-                    label: s.name,
-                    value: s.spentAmount,
-                    secondaryValue: s.estimatedBudget,
-                  })
-                )}
-                primaryLabel="Spent"
-                secondaryLabel="Budget"
-                emptyLabel="Add sections with budgets to compare expenditure"
-              />
-            </AppCard>
-
-            <AppCard>
-              <TitleText variant="cardTitle" style={{ marginBottom: 10 }}>
-                Monthly Spending Trend
-              </TitleText>
-              <SimpleBarChart
-                data={analyticsQuery.data.monthlySpending.map(
-                  (m: { month: string; expenses: number; payments: number }) => ({
-                    label: m.month,
-                    value: m.expenses,
-                    secondaryValue: m.payments,
-                  })
-                )}
-                primaryLabel="Expenses"
-                secondaryLabel="Cash Paid"
-                emptyLabel="No monthly transactions recorded yet"
-              />
-            </AppCard>
-
-            <AppCard>
-              <TitleText variant="cardTitle" style={{ marginBottom: 10 }}>
-                Material vs Labour Cost Trends
-              </TitleText>
-              <SimpleBarChart
-                data={analyticsQuery.data.materialCostTrends.map(
-                  (m: { month: string; cost: number }) => {
-                    const lab = analyticsQuery.data.labourCostTrends.find(
-                      (l: { month: string }) => l.month === m.month
-                    );
-                    return {
-                      label: m.month,
-                      value: m.cost,
-                      secondaryValue: lab?.cost ?? 0,
-                    };
-                  }
-                )}
-                primaryLabel="Materials"
-                secondaryLabel="Labour"
-                emptyLabel="Record material purchases and worker attendance to view trends"
-              />
-            </AppCard>
-
-            <AppCard>
-              <TitleText variant="cardTitle" style={{ marginBottom: 8 }}>
-                Upcoming Deadlines
-              </TitleText>
-              {analyticsQuery.data.upcomingDeadlines.length === 0 ? (
-                <BodyText muted>No upcoming deadlines scheduled.</BodyText>
-              ) : (
-                analyticsQuery.data.upcomingDeadlines.map(
-                  (d: { id: string; title: string; targetDate: string; type: string }) => (
-                    <View key={d.id} style={styles.rowBetween}>
-                      <BodyText>{d.title}</BodyText>
-                      <BodyText variant="caption" muted>
-                        {formatShortDate(d.targetDate)}
-                      </BodyText>
-                    </View>
-                  )
-                )
-              )}
-            </AppCard>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
       </ScrollView>
 
-      {/* Calendar Date Detail Modal */}
       <Modal
         visible={Boolean(selectedDate)}
         transparent
@@ -585,12 +565,20 @@ export default function ProjectInsightsScreen() {
         onRequestClose={() => setSelectedDate(null)}
       >
         <View style={[styles.modalBackdrop, { backgroundColor: theme.colors.overlay }]}>
-          <View style={[styles.modalBody, { backgroundColor: theme.colors.card }]}>
+          <View
+            style={[
+              styles.modalBody,
+              {
+                backgroundColor: theme.colors.card,
+                paddingBottom: Math.max(24, insets.bottom + 12),
+              },
+            ]}
+          >
             <View style={styles.rowBetween}>
               <TitleText variant="sectionTitle">
                 {selectedDate ? formatShortDate(selectedDate) : ''}
               </TitleText>
-              <Pressable onPress={() => setSelectedDate(null)} style={{ padding: 8 }}>
+              <Pressable onPress={() => setSelectedDate(null)} hitSlop={8} style={{ padding: 8 }}>
                 <X size={20} color={theme.colors.textSecondary} />
               </Pressable>
             </View>
@@ -602,9 +590,13 @@ export default function ProjectInsightsScreen() {
                   <SubtitleText>
                     Work Logs ({dateDetailsQuery.data.workLogs.length})
                   </SubtitleText>
-                  {dateDetailsQuery.data.workLogs.map((w: { _id: string; title: string; sectionId?: { name: string } }) => (
-                    <BodyText key={w._id}>• {w.title} ({w.sectionId?.name})</BodyText>
-                  ))}
+                  {dateDetailsQuery.data.workLogs.map(
+                    (w: { _id: string; title: string; sectionId?: { name: string } }) => (
+                      <BodyText key={w._id}>
+                        • {w.title} ({w.sectionId?.name})
+                      </BodyText>
+                    )
+                  )}
                   <SubtitleText>
                     Stoppages ({dateDetailsQuery.data.stoppages.length})
                   </SubtitleText>
@@ -616,19 +608,23 @@ export default function ProjectInsightsScreen() {
                   <SubtitleText>
                     Purchases ({dateDetailsQuery.data.purchases.length})
                   </SubtitleText>
-                  {dateDetailsQuery.data.purchases.map((p: { _id: string; totalAmount: number; supplierName?: string }) => (
-                    <BodyText key={p._id}>
-                      • {p.supplierName || 'Supplier'}: {formatCurrency(p.totalAmount)}
-                    </BodyText>
-                  ))}
+                  {dateDetailsQuery.data.purchases.map(
+                    (p: { _id: string; totalAmount: number; supplierName?: string }) => (
+                      <BodyText key={p._id}>
+                        • {p.supplierName || 'Supplier'}: {formatCurrency(p.totalAmount)}
+                      </BodyText>
+                    )
+                  )}
                   <SubtitleText>
                     Payments ({dateDetailsQuery.data.payments.length})
                   </SubtitleText>
-                  {dateDetailsQuery.data.payments.map((p: { _id: string; amount: number; partyName?: string }) => (
-                    <BodyText key={p._id}>
-                      • Paid {p.partyName || 'Party'}: {formatCurrency(p.amount)}
-                    </BodyText>
-                  ))}
+                  {dateDetailsQuery.data.payments.map(
+                    (p: { _id: string; amount: number; partyName?: string }) => (
+                      <BodyText key={p._id}>
+                        • Paid {p.partyName || 'Party'}: {formatCurrency(p.amount)}
+                      </BodyText>
+                    )
+                  )}
                 </View>
               ) : null}
             </ScrollView>
@@ -640,6 +636,11 @@ export default function ProjectInsightsScreen() {
 }
 
 const styles = StyleSheet.create({
+  innerContainer: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
   header: {
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -653,24 +654,28 @@ const styles = StyleSheet.create({
   },
   switchBtn: {
     flex: 1,
+    minHeight: 38,
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
     borderRadius: 10,
     borderWidth: 1,
   },
   scroll: {
-    padding: 16,
+    paddingHorizontal: 16,
     paddingBottom: 40,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
   },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
+  },
+  calNavBtn: {
+    minWidth: 40,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   legendRow: {
     flexDirection: 'row',
@@ -688,23 +693,21 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
   },
-  calGrid: {
+  calRowGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
   },
-  calCell: {
-    width: '13%',
+  calCellOuter: {
+    width: '14.285%',
+    padding: 2,
+  },
+  calCellInner: {
     minHeight: 48,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 4,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 10,
+    paddingVertical: 4,
   },
   modalBackdrop: {
     flex: 1,
@@ -714,6 +717,5 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
-    paddingBottom: 32,
   },
 });

@@ -17,6 +17,7 @@ import {
   StatusBadge,
   SubtitleText,
   TitleText,
+  TwoColGrid,
 } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
@@ -130,10 +131,10 @@ export default function SectionDetailScreen() {
   const metrics = overview?.metrics;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
       {/* Top Bar */}
       <View style={[styles.topBar, { borderBottomColor: theme.colors.border }]}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.backBtn}>
           <ArrowLeft size={20} color={theme.colors.textPrimary} />
         </Pressable>
         <View style={{ flex: 1 }}>
@@ -141,13 +142,14 @@ export default function SectionDetailScreen() {
             {section?.name || 'Section Detail'}
           </TitleText>
           {section ? (
-            <SubtitleText small>
+            <SubtitleText small numberOfLines={1}>
               {statusLabel(section.status)} • {section.progress}% complete
             </SubtitleText>
           ) : null}
         </View>
         <Pressable
           onPress={() => setQuickActionsVisible(true)}
+          hitSlop={6}
           style={[styles.addBtn, { backgroundColor: theme.colors.primary }]}
         >
           <Plus size={18} color={theme.colors.onPrimary} />
@@ -155,7 +157,7 @@ export default function SectionDetailScreen() {
       </View>
 
       {/* 9 Section Tabs */}
-      <View style={{ borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
+      <View style={{ flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -233,26 +235,30 @@ export default function SectionDetailScreen() {
                 </View>
               </AppCard>
 
-              <View style={styles.kpiGrid}>
+              <TwoColGrid>
                 <AppCard style={styles.kpiCard}>
                   <SubtitleText small>Budget</SubtitleText>
-                  <TitleText variant="cardTitle">{formatCurrency(metrics.budget)}</TitleText>
+                  <TitleText variant="cardTitle" numberOfLines={1}>
+                    {formatCurrency(metrics.budget)}
+                  </TitleText>
                 </AppCard>
                 <AppCard style={styles.kpiCard}>
                   <SubtitleText small>Expenses Incurred</SubtitleText>
-                  <TitleText variant="cardTitle" style={{ color: theme.colors.primary }}>
+                  <TitleText variant="cardTitle" numberOfLines={1} style={{ color: theme.colors.primary }}>
                     {formatCurrency(metrics.expensesIncurred)}
                   </TitleText>
                 </AppCard>
                 <AppCard style={styles.kpiCard}>
                   <SubtitleText small>Pending Payments</SubtitleText>
-                  <TitleText variant="cardTitle" style={{ color: theme.colors.error }}>
+                  <TitleText variant="cardTitle" numberOfLines={1} style={{ color: theme.colors.error }}>
                     {formatCurrency(metrics.pendingPayments)}
                   </TitleText>
                 </AppCard>
                 <AppCard style={styles.kpiCard}>
                   <SubtitleText small>Remaining Budget</SubtitleText>
-                  <TitleText variant="cardTitle">{formatCurrency(metrics.remainingBudget)}</TitleText>
+                  <TitleText variant="cardTitle" numberOfLines={1}>
+                    {formatCurrency(metrics.remainingBudget)}
+                  </TitleText>
                 </AppCard>
                 <AppCard style={styles.kpiCard}>
                   <SubtitleText small>Workdays</SubtitleText>
@@ -264,7 +270,7 @@ export default function SectionDetailScreen() {
                     {metrics.stoppedDaysCount} days
                   </TitleText>
                 </AppCard>
-              </View>
+              </TwoColGrid>
 
               {section.status !== 'completed' ? (
                 <AppButton
@@ -561,7 +567,7 @@ export default function SectionDetailScreen() {
                   description="Capture before, during, and after photos stored securely in Cloudinary."
                 />
               ) : (
-                <View style={styles.photoGrid}>
+                <TwoColGrid>
                   {photosQuery.data.map(
                     (att: {
                       _id: string;
@@ -596,7 +602,7 @@ export default function SectionDetailScreen() {
                       </Pressable>
                     )
                   )}
-                </View>
+                </TwoColGrid>
               )}
             </View>
           ) : activeTab === 'Documents' ? (
@@ -810,22 +816,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
   kpiCard: {
-    width: '48.4%',
     padding: 12,
-  },
-  photoGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
+    minHeight: 74,
+    justifyContent: 'space-between',
   },
   photoCard: {
-    width: '48.4%',
+    width: '100%',
     borderRadius: 12,
     borderWidth: 1,
     overflow: 'hidden',

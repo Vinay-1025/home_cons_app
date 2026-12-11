@@ -2,8 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import {
   DraftPhoto,
   OptionalPhotosField,
@@ -162,13 +161,12 @@ export default function AddPurchaseModal() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Add Material Purchase"
-        subtitle="Supports multi-item bills & partial payments"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Add Material Purchase"
+      subtitle="Supports multi-item bills & partial payments"
+      onClose={() => router.back()}
+    >
+      <View>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -176,7 +174,7 @@ export default function AddPurchaseModal() {
         <SubtitleText small style={{ marginBottom: 6 }}>
           Associated Section
         </SubtitleText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pressable
               onPress={() => setSectionId(null)}
@@ -340,8 +338,8 @@ export default function AddPurchaseModal() {
           loading={submitMutation.isPending}
           onPress={handleSave}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 

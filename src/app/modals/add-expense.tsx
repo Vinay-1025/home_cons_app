@@ -1,9 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import {
   DraftPhoto,
   OptionalPhotosField,
@@ -170,13 +169,12 @@ export default function AddExpenseOrPaymentModal() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Record Expense or Payment"
-        subtitle="Payments against purchases never create duplicate expenses"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Record Expense or Payment"
+      subtitle="Payments against purchases never create duplicate expenses"
+      onClose={() => router.back()}
+    >
+      <View>
         <View style={{ flexDirection: 'row', gap: 6, marginBottom: 14 }}>
           {(
             [
@@ -349,8 +347,8 @@ export default function AddExpenseOrPaymentModal() {
           loading={submitMutation.isPending}
           onPress={handleSave}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 

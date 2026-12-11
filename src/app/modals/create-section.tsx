@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import {
   DraftPhoto,
   OptionalPhotosField,
@@ -111,13 +110,12 @@ export default function CreateSectionModal() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Create Construction Section"
-        subtitle="Define any stage or custom work area"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Create Construction Section"
+      subtitle="Define any stage or custom work area"
+      onClose={() => router.back()}
+    >
+      <View>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -180,7 +178,7 @@ export default function CreateSectionModal() {
             <SubtitleText small style={{ marginBottom: 6 }}>
               Optional Parent Section
             </SubtitleText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable
                   onPress={() => setParentSectionId(null)}
@@ -250,8 +248,8 @@ export default function CreateSectionModal() {
           loading={createMutation.isPending}
           onPress={handleSubmit}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 

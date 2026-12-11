@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { View } from 'react-native';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import { AppCard, BodyText, EmptyState, FormField, LoadingState, TitleText } from '../../components/ui';
 import { apiClient } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
@@ -29,17 +28,14 @@ export default function GlobalSearchModal() {
   const data = searchQuery.data;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader title="Global Project Search" onClose={() => router.back()} />
-      <View style={{ padding: 16 }}>
-        <FormField
-          label="Search sections, logs, materials, workers, suppliers, documents..."
-          placeholder="Type at least 2 characters (e.g. Cement, Basement)"
-          value={query}
-          onChangeText={setQuery}
-        />
-      </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 10 }}>
+    <ModalScreenLayout title="Global Project Search" onClose={() => router.back()}>
+      <FormField
+        label="Search sections, logs, materials, workers, suppliers, documents..."
+        placeholder="Type at least 2 characters (e.g. Cement, Basement)"
+        value={query}
+        onChangeText={setQuery}
+      />
+      <View style={{ gap: 10 }}>
         {searchQuery.isLoading ? (
           <LoadingState label="Searching..." />
         ) : !data ? (
@@ -79,7 +75,7 @@ export default function GlobalSearchModal() {
             ))}
           </>
         )}
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }

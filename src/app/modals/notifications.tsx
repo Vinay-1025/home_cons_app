@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import React from 'react';
-import { ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { View } from 'react-native';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import { AppButton, AppCard, BodyText, EmptyState, LoadingState, StatusBadge, TitleText } from '../../components/ui';
 import { apiClient } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
@@ -42,9 +41,8 @@ export default function NotificationsModal() {
   });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader title="Notifications & Sync" onClose={() => router.back()} />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+    <ModalScreenLayout title="Notifications & Sync" onClose={() => router.back()}>
+      <View style={{ gap: 10 }}>
         {pendingSyncCount > 0 ? (
           <AppCard>
             <TitleText variant="cardTitle">Offline Sync Queue ({pendingSyncCount})</TitleText>
@@ -82,7 +80,7 @@ export default function NotificationsModal() {
             </AppCard>
           ))
         )}
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }

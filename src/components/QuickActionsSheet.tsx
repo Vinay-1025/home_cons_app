@@ -10,7 +10,8 @@ import {
   X,
 } from 'lucide-react-native';
 import React from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { BodyText, SubtitleText, TitleText } from './ui';
 
@@ -24,6 +25,7 @@ export function QuickActionsSheet({
   sectionId?: string;
 }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const actions = [
     {
@@ -90,55 +92,59 @@ export function QuickActionsSheet({
               backgroundColor: theme.colors.card,
               borderTopColor: theme.colors.border,
               borderTopWidth: 1,
+              paddingBottom: Math.max(24, insets.bottom + 12),
             },
           ]}
           onPress={(e) => e.stopPropagation()}
         >
+          <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
           <View style={styles.header}>
             <TitleText variant="sectionTitle">Quick Site Actions</TitleText>
-            <Pressable onPress={onClose} style={styles.closeBtn}>
+            <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
               <X size={20} color={theme.colors.textSecondary} />
             </Pressable>
           </View>
 
-          <View style={{ gap: 10 }}>
-            {actions.map((act) => {
-              const Icon = act.icon;
-              return (
-                <Pressable
-                  key={act.label}
-                  onPress={() => {
-                    onClose();
-                    router.push(act.route as never);
-                  }}
-                  style={({ pressed }) => [
-                    styles.actionRow,
-                    {
-                      backgroundColor: theme.colors.secondaryBackground,
-                      borderColor: theme.colors.border,
-                      borderRadius: theme.radii.md,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.iconWrap,
-                      { backgroundColor: `${act.color}20`, borderRadius: theme.radii.sm },
+          <ScrollView style={{ maxHeight: 440 }} showsVerticalScrollIndicator={false}>
+            <View style={{ gap: 10 }}>
+              {actions.map((act) => {
+                const Icon = act.icon;
+                return (
+                  <Pressable
+                    key={act.label}
+                    onPress={() => {
+                      onClose();
+                      router.push(act.route as never);
+                    }}
+                    style={({ pressed }) => [
+                      styles.actionRow,
+                      {
+                        backgroundColor: theme.colors.secondaryBackground,
+                        borderColor: theme.colors.border,
+                        borderRadius: theme.radii.md,
+                        opacity: pressed ? 0.85 : 1,
+                      },
                     ]}
                   >
-                    <Icon size={20} color={act.color} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <SubtitleText>{act.label}</SubtitleText>
-                    <BodyText variant="caption" muted>
-                      {act.subtitle}
-                    </BodyText>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+                    <View
+                      style={[
+                        styles.iconWrap,
+                        { backgroundColor: `${act.color}20`, borderRadius: theme.radii.sm },
+                      ]}
+                    >
+                      <Icon size={20} color={act.color} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <SubtitleText>{act.label}</SubtitleText>
+                      <BodyText variant="caption" muted>
+                        {act.subtitle}
+                      </BodyText>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -151,16 +157,24 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    paddingBottom: 32,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    maxHeight: '84%',
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 10,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   closeBtn: {
     padding: 8,

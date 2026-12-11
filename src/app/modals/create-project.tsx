@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { View } from 'react-native';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import {
   DraftPhoto,
   OptionalPhotosField,
@@ -96,9 +95,12 @@ export default function CreateProjectModal() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader title="Projects" subtitle="Create or switch active house project" onClose={() => router.back()} />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ModalScreenLayout
+      title="Projects"
+      subtitle="Create or switch active house project"
+      onClose={() => router.back()}
+    >
+      <View style={{ gap: 12 }}>
         {(projectsQuery.data ?? []).length > 0 ? (
           <View style={{ gap: 8 }}>
             <TitleText variant="cardTitle">Your Projects</TitleText>
@@ -146,7 +148,7 @@ export default function CreateProjectModal() {
 
           <AppButton title="Create Project" loading={createMutation.isPending} onPress={handleCreate} />
         </AppCard>
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }

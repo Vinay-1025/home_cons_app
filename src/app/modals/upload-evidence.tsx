@@ -5,8 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ModalHeader } from '../../components/ModalHeader';
+import { ModalScreenLayout } from '../../components/ModalScreenLayout';
 import { AppButton, BodyText, FormField, SubtitleText } from '../../components/ui';
 import { apiClient, extractApiError } from '../../services/api';
 import { API_ENDPOINTS } from '../../services/endpoints';
@@ -132,13 +131,12 @@ export default function UploadEvidenceModal() {
   });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ModalHeader
-        title="Upload Photos & Documents"
-        subtitle="Multi-image & document upload to Cloudinary"
-        onClose={() => router.back()}
-      />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    <ModalScreenLayout
+      title="Upload Photos & Documents"
+      subtitle="Multi-image & document upload to Cloudinary"
+      onClose={() => router.back()}
+    >
+      <View>
         {error ? (
           <BodyText style={{ color: theme.colors.error, marginBottom: 10 }}>{error}</BodyText>
         ) : null}
@@ -150,7 +148,7 @@ export default function UploadEvidenceModal() {
         </View>
 
         {selectedFiles.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 14 }}>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {selectedFiles.map((file, idx) => (
                 <View key={`${file.uri}-${idx}`} style={styles.previewWrap}>
@@ -190,7 +188,7 @@ export default function UploadEvidenceModal() {
         <SubtitleText small style={{ marginBottom: 6 }}>
           Section
         </SubtitleText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pressable
               onPress={() => setSectionId(null)}
@@ -291,8 +289,8 @@ export default function UploadEvidenceModal() {
           disabled={selectedFiles.length === 0}
           onPress={() => uploadMutation.mutate()}
         />
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </ModalScreenLayout>
   );
 }
 
