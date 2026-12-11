@@ -9,12 +9,14 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.vinay.buildledger",
       "infoPlist": {
         "NSCameraUsageDescription": "Capture daily construction progress photos, receipts, and site condition evidence.",
         "NSPhotoLibraryUsageDescription": "Attach site photos and supplier receipts from your photo library."
       }
     },
     "android": {
+      "package": "com.vinay.buildledger",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
