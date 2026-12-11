@@ -16,14 +16,14 @@ const PRESETS: Record<AppEnvironment, Omit<MobileEnvConfig, 'appEnv'>> = {
     uploadBaseUrl: 'http://localhost:4500/api/v1',
   },
   staging: {
-    apiBaseUrl: 'https://staging-api.buildledger.example.com/api/v1',
+    apiBaseUrl: 'https://home-cons-server.onrender.com/api/v1',
     apiTimeout: 20000,
-    uploadBaseUrl: 'https://staging-api.buildledger.example.com/api/v1',
+    uploadBaseUrl: 'https://home-cons-server.onrender.com/api/v1',
   },
   production: {
-    apiBaseUrl: 'https://api.buildledger.example.com/api/v1',
+    apiBaseUrl: 'https://home-cons-server.onrender.com/api/v1',
     apiTimeout: 20000,
-    uploadBaseUrl: 'https://api.buildledger.example.com/api/v1',
+    uploadBaseUrl: 'https://home-cons-server.onrender.com/api/v1',
   },
 };
 
